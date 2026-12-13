@@ -1,0 +1,56 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+*.egg-info/
+
+# Simulation
+*.vcd
+*.fst
+*.ghw
+sim_build/
+obj_dir/
+results.xml
+coverage.xml
+
+# FPGA
+*.bit
+*.bin
+*.xsa
+*.jou
+*.log
+.Xil/
+*.cache/
+*.hw/
+*.runs/
+*.sim/
+*.ip_user_files/
+*.gen/
+*.srcs/
+*.xpr
+*.dcp
+
+# ASIC / LibreLane / OpenLane
+runs/
+pdk/
+pdks/
+*.gds
+*.mag
+*.lef
+*.def
+*.spef
+*.sdf
+*.sdc.bak
+
+# Editors and OS
+.DS_Store
+*.swp
+*~
+.vscode/
+.idea/
+
+# Local scratch
+tmp/
+scratch/
