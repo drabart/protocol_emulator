@@ -141,6 +141,9 @@ protocol_emulator/
 
 ## Current status
 
+It would be nice to first think of what instructions we need for each protocol
+and I think going larger at first and only shrinking it might also be viable
+
 - [x] Competition and Tiny Tapeout constraints documented.
 - [x] Protocol catalog and difficulty ranking.
 - [x] Board/testability survey.
