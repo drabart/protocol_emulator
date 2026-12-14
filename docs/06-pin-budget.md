@@ -64,6 +64,13 @@ Optional signals not included:
 - USB VBUS sense and pull-up enable.
 - Ethernet RX_ER, COL, CRS, PHY reset.
 
+Reference note:
+
+- The Pico RMII examples need about 9 pins for RMII/MDIO: TX0, TX1, TX_EN,
+  RX0, RX1, CRS_DV, 50 MHz REF_CLK, MDIO, MDC.
+- MII at 10M uses 12 core pins (4-bit data plus clocks/control); with MDIO it
+  is 14 pins. MII is slower (2.5 MHz) and easier for TT than RMII (50 MHz).
+
 ## Example allocations
 
 ### 10BASE-T MII + MDIO + 4-wire SPI + IRQ

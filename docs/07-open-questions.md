@@ -4,8 +4,8 @@ This file separates decided facts from things still to choose.
 
 ## Architecture
 
-- [ ] CPU, PIO-like engines, or hybrid?
-- [ ] How many engines?
+- [ ] CPU, PIO-like engines, microcoded FSMD, or hybrid?
+- [ ] How many engines? Target 1-2 simplified SMs; full RP2350 PIO is too big.
 - [ ] Instruction width and encoding.
 - [ ] Program memory size and width.
 - [ ] Instruction memory: inferred flops, inferred SRAM, or IHP SRAM macro?
@@ -15,13 +15,45 @@ This file separates decided facts from things still to choose.
 - [ ] How does a program select pins and directions?
 - [ ] How does a program handle multiple protocols concurrently?
 - [ ] How does the host debug or single-step a program?
+- [ ] Include a hardware CRC unit for 10BASE-T? Software CRC may be too slow.
+- [ ] Include a minimal ALU, or only counters/shifts/compare?
+
+Approach suggested for the instruction set:
+
+- First list the operations each target protocol needs.
+- Start with a larger instruction set derived from generic primitives.
+- Shrink after synthesis/area measurements.
+- Keep instructions generic: pin ops, shift in/out, wait, branch, counter, FIFO,
+  move, add/sub/compare. Do not add protocol-specific instructions like
+  `UART_TX_BYTE` or `I2C_START`.
+
+Area facts:
+
+- Budget is about 32K logic cells (~1 mm2), not 32K NAND gates; leave headroom.
+- Full RP2350 PIO (3 blocks, 12 SMs) is too big.
+- One simplified 4-SM PIO block is plausible; two is tight.
+- One or two simplified SMs, or a microcoded FSMD, is realistic.
+- See [10-architecture.md](10-architecture.md).
 
 Candidate architecture shapes:
 
 1. Small CPU with a compact ISA and hard SPI host interface.
-2. Multiple PIO-like engines with per-engine instruction memory.
-3. CPU plus a few PIO engines for timing-critical protocols.
-4. An eFPGA or reconfigurable fabric. Likely too large and too complex.
+2. One or two PIO-like engines with shared or per-engine instruction memory.
+3. Microcoded FSMD with shared shifters, counters, timer, and FIFOs.
+4. CPU plus one PIO engine for timing-critical protocols.
+5. An eFPGA or reconfigurable fabric. Likely too large and too complex.
+
+## Protocol logic ownership
+
+Proposed decision:
+
+- External PHY/transceiver: analog/line layer only.
+- TT chip: MAC/SIE, framing, CRC, bit stuffing, tokens, ACK/NAK/STALL,
+  enumeration, error handling.
+- RP2350: loader, payload data, optional higher-level demo stack (LWIP/TinyUSB).
+- Do not let the RP2350 or an external MAC-integrated device implement the
+  emulated link layer.
+- See [11-reference-implementations.md](11-reference-implementations.md).
 
 ## Host SPI
 
@@ -79,9 +111,10 @@ Open:
 
 ## Ethernet
 
-- [ ] Use an external PHY over MII or RGMII?
+- [ ] Use an external PHY over MII, RMII, or RGMII?
 - [ ] Which PHY Pmod? MII PHY is easier for a bit-level engine; RGMII matches the
-      RK board's on-board PL PHY.
+      RK board's on-board PL PHY; RMII is common on LAN8720 modules but uses a
+      50 MHz reference clock.
 - [ ] Force 10M over MDIO, or use a 10M-only link partner?
 - [ ] Implement only the MAC, or also Manchester line coding?
 - [ ] Buffer one receive frame in the ASIC, or stream to the host?
@@ -90,12 +123,16 @@ Open:
 
 Facts to preserve:
 
-- MII and RGMII both use 2.5 MHz at 10M.
+- 10M is the target. 100M RMII on RP2040 needs a 250 MHz overclock; out of scope.
+- MII and RGMII both use 2.5 MHz at 10M. RMII uses 2 bits at 50 MHz.
 - RGMII is DDR, but at 10/100 the second edge repeats the same nibble or is
   ignored.
 - The PHY must be forced to 10M or the clock changes.
 - Direct cable drive needs analog/transformer hardware; not a TT digital pin
   function.
+- Pico reference implementations split PIO bit timing from CPU/DMA/LWIP MAC
+  handling. The PIO programs alone are not a MAC.
+- See [11-reference-implementations.md](11-reference-implementations.md).
 
 ## USB
 
@@ -113,6 +150,10 @@ Facts to preserve:
 - Host provides 15 kOhm pull-downs.
 - Low-speed data packets are up to 8 bytes.
 - Enumeration is required for a real host.
+- Pico-PIO-USB uses 3 PIO SMs, 32 instructions, 2 GPIO, and a 15 KB TinyUSB
+  stack. It validates direct 2-pin LS/FS bit timing, but the TT stack must be
+  much smaller.
+- See [11-reference-implementations.md](11-reference-implementations.md).
 
 ## CAN
 
@@ -162,17 +203,19 @@ Facts to preserve:
 Suggested:
 
 1. Repository skeleton and documentation.
-2. Host SPI slave + registers + FIFOs in RTL.
-3. Program memory and loader.
-4. Simple engine and UART program.
-5. SPI and I2C programs.
-6. FPGA prototype with loopback tests.
-7. PS/2, JTAG, SWD programs.
-8. CAN program and transceiver test.
-9. USB LS packet engine.
-10. Ethernet MAC with external PHY.
-11. Gate-level tests and hardening.
-12. Write-up and submission.
+2. Architecture decision and initial instruction set derived from protocol
+   primitives.
+3. Host SPI slave + registers + FIFOs in RTL.
+4. Program memory and loader.
+5. Simple engine and UART program.
+6. SPI and I2C programs.
+7. FPGA prototype with loopback tests.
+8. PS/2, JTAG, SWD programs.
+9. CAN program and transceiver test.
+10. USB LS packet engine.
+11. Ethernet MAC with external PHY.
+12. Gate-level tests and hardening.
+13. Write-up and submission.
 
 ## Risks
 
@@ -197,3 +240,8 @@ Add dated entries here as decisions are made.
 | TBD | External PHY for Ethernet proposed | TT chip cannot be a PHY |
 | TBD | Direct low-speed USB proposed | No PHY needed at 3.3 V |
 | TBD | Verilog first, Hardcaml optional | Lower toolchain risk |
+| TBD | Protocol logic on TT chip, not RP2350/PHY | Competition requires programmability on the ASIC |
+| TBD | 10M Ethernet target; 100M out of scope | 100M RMII reference needs 250 MHz |
+| TBD | MII preferred over RMII for TT | 2.5 MHz bit rate vs 50 MHz reference clock |
+| TBD | Instruction set derived from protocol primitives, start larger | Avoid missing primitives; shrink after synthesis |
+| TBD | Vivado IP for FPGA test only | Xilinx IP cannot go into the TT/IHP ASIC |

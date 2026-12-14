@@ -103,3 +103,32 @@
 - **Burst mode**: Multiple bytes transferred while CS stays low.
 - **Auto-increment**: Address advances after each access.
 - **Soft connect**: Controlling the USB pull-up to appear/disappear on the bus.
+
+## Architecture and RP2040/RP2350 terms
+
+- **PIO**: Programmable I/O, the RP2040/RP2350 peripheral with small state
+  machines for cycle-accurate pin timing.
+- **SM**: State machine, a PIO execution unit with its own program counter.
+- **RP2040 PIO**: 2 blocks x 4 SMs, 32 instructions per block, 16-bit
+  instructions.
+- **RP2350 PIO**: 3 blocks x 4 SMs (12 SMs total), 32 instructions per block.
+- **FSM**: Finite state machine.
+- **FSMD**: Finite state machine with datapath (shifters, counters, timers).
+- **Microcoded FSMD**: An FSMD whose control is a writable table or microcode;
+  programmable after fabrication.
+- **eFPGA**: Embedded FPGA fabric configured by a bitstream.
+- **PLA**: Programmable logic array (AND/OR planes).
+- **Transport-triggered architecture**: Program is a sequence of moves between
+  functional units rather than load/store instructions.
+- **Logic cell**: Rough Tiny Tapeout area unit, not equal to a 2-input NAND gate.
+- **Gate equivalent**: Area normalized to a 2-input NAND gate; used for rough
+  estimates.
+- **RMII**: Reduced MII; 2 data bits with a 50 MHz reference clock.
+- **LWIP**: Lightweight IP TCP/IP stack.
+- **TinyUSB**: Open-source USB host/device stack.
+- **DMA**: Direct Memory Access; moves bytes between peripherals and memory.
+- **Packet queue**: Ring buffer of packets used by the Pico Ethernet projects.
+- **Software MAC**: Ethernet MAC implemented in CPU/PIO software, not a fixed
+  hardware block.
+- **Line coding**: Encoding bits for the physical line (Manchester, MLT-3, NRZI).
+- **Clock recovery**: Recovering a bit clock from the line signal.

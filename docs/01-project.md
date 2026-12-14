@@ -111,6 +111,46 @@ Important split:
 This split is allowed. The competition requires the emulated protocol to be
 programmable, not the programmer interface.
 
+## Protocol logic boundary
+
+The core protocol logic must run on the TT chip.
+
+| Layer | Where it belongs |
+|---|---|
+| Analog driver/receiver, transformers, termination | External PHY/transceiver or board analog |
+| Line coding (Manchester, MLT-3, NRZI), clock recovery | External PHY if used; or TT chip + external analog for more credit |
+| Ethernet MAC: preamble/SFD, addresses, padding, FCS, interframe gap | TT chip |
+| USB SIE: NRZI, bit stuffing, CRC5/16, tokens, ACK/NAK/STALL, enumeration | TT chip |
+| Program loading, payload, higher-level demo stack (LWIP/TinyUSB, DHCP/HTTP, HID class) | RP2350 host, optional |
+| The other endpoint's stack | PC/switch/device; not yours |
+
+Consequences:
+
+- An external Ethernet PHY is fine: it does analog/line/autonegotiation/link; the
+  TT chip does the MAC.
+- An external device with an integrated MAC (W5500/ENC28J60-style) would put the
+  protocol outside the TT chip and defeat the emulator demonstration.
+- Low-speed USB can be direct on two 3.3 V pins; the TT chip must do the USB
+  SIE/packets/enumeration. A USB-UART bridge is not a protocol emulator.
+- The RP2350 may run LWIP/TinyUSB for a higher-level demo, but it must not
+  implement the link-layer protocol the ASIC claims to emulate.
+
+See [10-architecture.md](10-architecture.md) and
+[11-reference-implementations.md](11-reference-implementations.md).
+
+## Architecture options
+
+The chip can be built as a general CPU, one or more PIO-like engines, a
+microcoded FSMD, or a hybrid. Hardwired per-protocol blocks are not acceptable
+as the main emulator core because they are not reprogrammable.
+
+The budget is about 32K logic cells (~1 mm2), not 32K NAND gates. A full RP2350
+PIO subsystem (3 blocks, 12 SMs) is too big. One or two simplified PIO-like
+engines, or a microcoded FSMD, is realistic.
+
+See [10-architecture.md](10-architecture.md) for the comparison, gate estimates,
+throughput check, and instruction-set approach.
+
 ## Scope
 
 In scope:

@@ -350,6 +350,17 @@ Buffer:
 
 Difficulty: 9/10. Electrically simple, protocol-heavy.
 
+Reference implementation:
+
+- `sekigon-gonnoc/Pico-PIO-USB` implements USB FS/LS host/device using 1 PIO,
+  3 SMs, 32 instructions, 2 GPIO, and a 15 KB TinyUSB stack. PIO handles line
+  edge detection, NRZI, and TX/RX bit timing; the CPU does bit stuffing, CRC5/16,
+  packets, handshakes, and enumeration.
+- This confirms low-speed USB can be direct on two 3.3 V pins. For TT, the bit
+  engine can be small, but the 15 KB stack must be replaced with a minimal
+  low-speed device/enumeration program.
+- See [11-reference-implementations.md](11-reference-implementations.md).
+
 ## 10BASE-T Ethernet
 
 Facts:
@@ -389,11 +400,24 @@ Frame format:
 MAC-to-PHY interfaces:
 
 - MII: 4 data bits, TX_CLK and RX_CLK at 2.5 MHz for 10M.
+- RMII: 2 data bits, 50 MHz reference clock; 100M = 2 bits at 50 MHz, 10M uses
+  the same reference clock with slower data. Common on LAN8720 modules.
 - RGMII: 4 data bits DDR, TXC and RXC at 2.5 MHz for 10M.
 - At 10/100, RGMII's second edge repeats the same nibble or is ignored; it does
   not carry a second nibble. At 1G, the second edge carries the upper nibble.
 - GMII: 8 data bits; not used by the RTL8211F.
 - MDIO/MDC: management interface for PHY registers.
+- For a TT chip, MII at 2.5 MHz is much easier than RMII at 50 MHz. RGMII at
+  2.5 MHz DDR is also possible but more complex than MII.
+
+Reference implementations:
+
+- `sandeepmistry/pico-rmii-ethernet` does 10M RMII with tiny PIO TX/RX programs
+  plus CPU/DMA/LWIP. The PIO only handles RMII bit I/O; the CPU builds the
+  preamble, padding, and CRC.
+- `strags/pico-rmiieth` does 100M RMII on a 250 MHz overclocked RP2040 with 3 PIO
+  SMs and 32-bit DMA. It shows why 100M is out of scope for TT.
+- See [11-reference-implementations.md](11-reference-implementations.md).
 
 MII pins, full duplex:
 

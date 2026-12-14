@@ -53,6 +53,20 @@
 - IHP Open PDK:
   https://github.com/IHP-GmbH/IHP-Open-PDK
 
+## Reference implementations
+
+- 10M RMII Ethernet on RP2040:
+  https://github.com/sandeepmistry/pico-rmii-ethernet
+- 100M RMII Ethernet on overclocked RP2040:
+  https://github.com/strags/pico-rmiieth
+- USB FS/LS host/device with PIO:
+  https://github.com/sekigon-gonnoc/Pico-PIO-USB
+- Pico SDK (RP2040/RP2350 headers and examples):
+  https://github.com/raspberrypi/pico-sdk
+
+Architecture notes and lessons from these projects:
+[docs/11-reference-implementations.md](11-reference-implementations.md).
+
 ## FPGA boards
 
 ### PYNQ-Z2

@@ -178,6 +178,13 @@ the PS is noted separately.
 - Use a PC with Wireshark to capture custom EtherType frames.
 - A custom EtherType avoids needing ARP/IP for a first demo.
 - Add FCS checking on receive before trying higher layers.
+- RMII PHY modules such as LAN8720 are cheap and common. They use 2 data bits
+  and a 50 MHz reference clock, which is harder for TT than MII at 2.5 MHz.
+  The Pico reference projects use RMII; prefer MII for TT unless only an RMII
+  PHY is available.
+- `sandeepmistry/pico-rmii-ethernet` and `strags/pico-rmiieth` show the
+  PIO/CPU/DMA split and why 100M is out of scope. See
+  [11-reference-implementations.md](11-reference-implementations.md).
 
 ## Limitations
 

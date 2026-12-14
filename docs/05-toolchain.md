@@ -106,6 +106,16 @@ Use Vivado for:
 Use Vivado IP only as a test partner or reference:
 
 - AXI IIC, AXI Uartlite, AXI Quad SPI, AXI CAN, AXI EthernetLite, etc.
+- Vivado has fixed blocks for many protocols, but they are Xilinx-specific,
+  proprietary, and not portable to the TT/IHP ASIC flow. Do not include them in
+  the ASIC submission.
+
+Pico reference projects:
+
+- The Pico Ethernet/USB repositories are RP2040/RP2350 C/PIO projects built with
+  the Pico SDK. They are architecture references for PIO/CPU/DMA splits, not
+  part of the ASIC build. See
+  [11-reference-implementations.md](11-reference-implementations.md).
 
 Do not use Vivado IP or Xilinx primitives in the ASIC. Keep a portable RTL core
 and separate FPGA/ASIC wrappers.

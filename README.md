@@ -38,7 +38,8 @@ These are current design choices, not competition requirements.
 
 - Fixed host interface: 4-wire SPI slave between the RP2350 and the ASIC.
 - Optional host interrupt/ready output.
-- Programmable engine: CPU, PIO-like state machines, or a hybrid.
+- Programmable engine: CPU, PIO-like state machines, microcoded FSMD, or a
+  hybrid. Instruction set to be derived from protocol primitives, then shrunk.
 - Protocol pins are generic digital I/O defined by the program.
 - External PHY/transceiver allowed on a Pmod:
   - Ethernet PHY for MII/RGMII.
@@ -46,6 +47,45 @@ These are current design choices, not competition requirements.
   - USB transceiver/PHY only if needed; low-speed USB can be bit-banged directly.
 - The MCU provides programs and payload data. The MCU does not implement the
   emulated protocol.
+
+## Protocol logic boundary
+
+The core protocol logic must be on the TT chip, in its program.
+
+- External PHY/transceiver: analog/line layer only (differential driver,
+  transformers, Manchester/MLT-3, autonegotiation, link).
+- TT chip: MAC/SIE, framing, CRC, bit stuffing, tokens, ACK/NAK/STALL,
+  enumeration, error handling.
+- RP2350 host: program loading, payload data, and optional higher-level demo
+  stack (LWIP/TinyUSB, DHCP/HTTP, HID class). It must not implement the emulated
+  link-layer protocol.
+- Other endpoint: PC/switch/device implements its own protocol stack.
+
+See [docs/11-reference-implementations.md](docs/11-reference-implementations.md)
+for the boundary in practice.
+
+## Architecture direction (proposed)
+
+The budget is about 32K logic cells, not 32K NAND gates, and less after routing
+and clock-tree overhead. A full RP2350 PIO subsystem (3 blocks, 12 SMs) is too
+big. A single simplified PIO-like engine or microcoded FSMD is realistic; one or
+two SMs plus a fixed SPI host is the current direction.
+
+See [docs/10-architecture.md](docs/10-architecture.md) for the CPU/PIO/FSM
+comparison, gate estimates, throughput check, and instruction-set approach.
+
+## Reference implementations reviewed
+
+- `sandeepmistry/pico-rmii-ethernet`: 10 Mbit RMII on RP2040 with tiny PIO TX/RX
+  plus CPU/DMA/LWIP. Good 10M model.
+- `strags/pico-rmiieth`: 100 Mbit RMII, 250 MHz overclock, 3 PIO SMs, 32-bit DMA.
+  Shows why 100M is out of scope for TT.
+- `sekigon-gonnoc/Pico-PIO-USB`: USB FS/LS host/device with 3 PIO SMs,
+  32 instructions, 2 GPIO, and a 15 KB TinyUSB stack. Good low-speed USB bit
+  timing reference; stack must be much smaller for TT.
+
+Details and lessons are in
+[docs/11-reference-implementations.md](docs/11-reference-implementations.md).
 
 ## What this chip can and cannot be
 
@@ -98,6 +138,8 @@ protocol_emulator/
     07-open-questions.md    Decisions still to make
     08-references.md        Useful links and local documentation paths
     09-glossary.md          Terms and abbreviations
+    10-architecture.md      CPU/PIO/FSM options, area budget, throughput
+    11-reference-implementations.md  Pico Ethernet/USB projects and lessons
   src/                      RTL goes here
   test/                     Testbenches and cocotb tests go here
   hardware/                 Pmods and test hardware notes
@@ -114,6 +156,8 @@ protocol_emulator/
 6. [docs/06-pin-budget.md](docs/06-pin-budget.md) - pin allocation.
 7. [docs/07-open-questions.md](docs/07-open-questions.md) - what is still undecided.
 8. [docs/09-glossary.md](docs/09-glossary.md) - terms and abbreviations.
+9. [docs/10-architecture.md](docs/10-architecture.md) - CPU/PIO/FSM and area budget.
+10. [docs/11-reference-implementations.md](docs/11-reference-implementations.md) - Pico Ethernet/USB references.
 
 ## Important traps
 
@@ -138,11 +182,24 @@ protocol_emulator/
   FPGA prototyping.
 - Flops do not initialize to zero in an ASIC. Use `rst_n`.
 - The TT chip is powered down when deselected. Plan for program reload.
+- The Pico RMII examples are MAC + PIO + CPU/DMA + LWIP/TinyUSB. The PIO
+  programs alone are not the MAC; TT must implement the MAC/protocol logic
+  itself.
+- 100 Mbit Ethernet is out of scope: the RP2040 example needs a 250 MHz
+  overclock. 10 Mbit is the target.
+- RMII uses 2 bits at a 50 MHz reference clock; MII at 10M is 4 bits at 2.5 MHz
+  and is easier for TT.
+- Do not put the emulated link layer in the RP2350 or in an external
+  MAC-integrated device. External PHY/transceiver = physical/line only.
+- A full RP2350 PIO block is large; plan on 1-2 simplified SMs, not 12.
+- Vivado has UART/SPI/I2C/CAN/Ethernet IP, but it is only for FPGA test
+  partners/reference and cannot go into the ASIC.
 
 ## Current status
 
-It would be nice to first think of what instructions we need for each protocol
-and I think going larger at first and only shrinking it might also be viable
+Proposed approach: derive the instruction set from the protocol primitives,
+start with a larger instruction set, and shrink it after measuring area and
+usage.
 
 - [x] Competition and Tiny Tapeout constraints documented.
 - [x] Protocol catalog and difficulty ranking.
@@ -150,7 +207,9 @@ and I think going larger at first and only shrinking it might also be viable
 - [x] Draft SPI host protocol.
 - [x] Toolchain survey.
 - [x] Pin budget.
-- [ ] Choose architecture (CPU, PIO, hybrid).
+- [x] Architecture options, area budget, and Pico reference survey.
+- [ ] Choose architecture (CPU, PIO, FSMD, hybrid).
+- [ ] Derive initial instruction set from protocol primitives.
 - [ ] Define instruction set and program memory.
 - [ ] Finalize SPI register map and host toolchain.
 - [ ] Implement and verify first protocol (UART, SPI, or I2C).

@@ -35,14 +35,22 @@ I2C, PS/2, JTAG, SWD, CAN, low-speed USB, or 10BASE-T with an external PHY.
   - 8-bit words, mode 0, MSB first, CS active low.
   - Register/FIFO style protocol, see docs/04-host-spi.md.
 - Programmable engine:
-  - Architecture not chosen yet. Candidates: small CPU, PIO-like engines, or a
-    hybrid with a hard SPI host block and programmable protocol engines.
+  - Architecture not chosen yet. Candidates: small CPU, PIO-like engines,
+    microcoded FSMD, or a hybrid with a hard SPI host block and programmable
+    protocol engines.
+  - Proposed approach: derive the instruction set from protocol primitives,
+    start larger, then shrink after synthesis/area measurements.
 - External hardware allowed on Pmods:
   - Ethernet PHY for MII or RGMII.
   - CAN transceiver.
   - USB transceiver/PHY if used; low-speed USB can be direct.
 - The MCU loads programs and supplies payload data. It must not implement the
-  emulated protocol.
+  emulated link-layer protocol.
+- Protocol ownership:
+  - External PHY/transceiver: analog/line layer only.
+  - TT chip: MAC/SIE, framing, CRC, bit stuffing, tokens, ACK/NAK/STALL,
+    enumeration, error handling.
+  - RP2350: loader, payload, optional higher-level demo stack (LWIP/TinyUSB).
 
 ## Read these first
 
@@ -55,6 +63,44 @@ I2C, PS/2, JTAG, SWD, CAN, low-speed USB, or 10BASE-T with an external PHY.
 7. docs/06-pin-budget.md - pin allocation.
 8. docs/07-open-questions.md - unresolved decisions.
 9. docs/09-glossary.md - terms and abbreviations.
+10. docs/10-architecture.md - CPU/PIO/FSM options, area budget, throughput.
+11. docs/11-reference-implementations.md - Pico Ethernet/USB references.
+
+## Architecture and area facts
+
+- Budget is about 32K logic cells (8x4 tiles, ~1K cells/tile), not 32K NAND
+  gates. The real limit is IHP standard-cell area; leave routing/clock headroom.
+- RP2350 has 3 PIO blocks, each with 4 SMs (12 SMs total). RP2040 has 2 blocks.
+- Each PIO block has 32x16 instruction memory shared by 4 SMs, per-SM TX/RX
+  FIFOs, two 32-bit shift registers, X/Y registers, PC, counters, clock divider,
+  pin mapping, side-set, IRQ/DMA hooks.
+- Rough estimates (verify by synthesis): one minimal PIO-like SM ~1.5K-4K
+  gate-equivalents; one 4-SM PIO block ~10K-20K; all 3 blocks ~30K-60K.
+- One simplified 4-SM block is plausible; two is tight; 12 SMs is out.
+- A PIO-like engine or microcoded FSMD with 1-2 SMs is the realistic target.
+- Start with a larger instruction set derived from protocol primitives, then
+  shrink: fewer SMs, smaller program memory, shallower FIFOs, remove DMA/IRQ,
+  remove fractional clock divider, simplify pin mapping.
+- At 60 MHz: 10BASE-T = 48 cycles/byte (tight; CRC needs help), USB LS = 320,
+  CAN 1M = 480, I2C 400k ~1200, UART 115200 ~5200, SPI 25M ~19.
+- 10BASE-T is the tight case; add hardware shift/FIFO and possibly a CRC unit.
+
+## Reference implementations
+
+- `sandeepmistry/pico-rmii-ethernet`: 10M RMII, RP2040 clocked from PHY 50 MHz
+  REF_CLK, PIO at 5 MHz, TX `out pins,3`, RX `wait/in pins,2`, DMA, CPU builds
+  preamble/pad/CRC, MDIO bit-banged, LWIP NO_SYS. PIO is tiny; CPU/DMA/LWIP do
+  the MAC/framing/stack. Good 10M model.
+- `strags/pico-rmiieth`: 100M RMII, 250 MHz overclock, 3 PIO SMs (clock IRQ,
+  RX, TX), 32-bit DMA, packet queues, CPU builds preamble/FCS. Shows 100M is
+  too demanding for TT.
+- `sekigon-gonnoc/Pico-PIO-USB`: 1 PIO, 3 SMs, 32 instructions, 2 GPIO, 15 KB
+  ROM/RAM TinyUSB. CPU pre-encodes TX into PIO PCs; RX has edge/EOP detector and
+  NRZI decoder; CPU does bit stuffing, CRC5/16, packets, handshakes,
+  enumeration. Good LS USB bit-timing model; stack must be much smaller for TT.
+- External PHY/transceiver does physical/line only. Protocol logic belongs in
+  the TT chip, not the RP2350 or an external MAC-integrated device.
+- RMII is 2-bit at 50 MHz; MII at 10M is 4-bit at 2.5 MHz and is easier for TT.
 
 ## File map
 
@@ -188,11 +234,26 @@ RK-ZYNQ7100-F:
 - Do not rely on the chip retaining state after deselection.
 - Do not claim MII and RGMII transfer the same amount of data at 10M; RGMII is
   DDR but the extra edge does not carry a second nibble at 10/100.
+- Do not assume the Pico PIO programs alone are a MAC; the CPU/DMA do framing,
+  CRC, queuing, and the software stack.
+- Do not target 100 Mbit Ethernet. The RP2040 reference needs 250 MHz.
+- Do not use RMII 50 MHz when MII 2.5 MHz is easier for TT.
+- Do not put the emulated link layer in the RP2350 or an external MAC-integrated
+  device.
+- Do not copy the 15 KB TinyUSB or full LWIP stack into TT program memory.
+- Do not use Vivado protocol IP in the ASIC. AXI IIC, AXI Uartlite, AXI Quad
+  SPI, AXI CAN, AXI EthernetLite, etc. are FPGA test partners only.
+- Do not hard-wire protocol-specific instructions such as UART_TX_BYTE or
+  I2C_START; provide generic pin/shift/wait/branch primitives.
 
 ## Open tasks
 
-- Choose architecture: CPU, PIO, or hybrid.
-- Define instruction set, program memory size, and SRAM strategy.
+- Choose architecture: CPU, PIO, microcoded FSMD, or hybrid.
+- Derive initial instruction set from protocol primitives; start larger, shrink
+  after synthesis.
+- Measure a minimal PIO-like block with Yosys/LibreLane before committing.
+- Decide whether to include a hardware CRC unit for 10BASE-T.
+- Define program memory size and SRAM strategy.
 - Finalize SPI register map, addressing, burst mode, IRQ behavior.
 - Choose first protocol and write cocotb tests.
 - Build FPGA test harness for the chosen board.
