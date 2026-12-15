@@ -65,6 +65,8 @@ I2C, PS/2, JTAG, SWD, CAN, low-speed USB, or 10BASE-T with an external PHY.
 9. docs/09-glossary.md - terms and abbreviations.
 10. docs/10-architecture.md - CPU/PIO/FSM options, area budget, throughput.
 11. docs/11-reference-implementations.md - Pico Ethernet/USB references.
+12. docs/12-local-toolchain.md - local Tiny Tapeout setup and commands.
+13. docs/13-install-arch.md - from-scratch Arch Linux install guide.
 
 ## Architecture and area facts
 
@@ -105,10 +107,34 @@ I2C, PS/2, JTAG, SWD, CAN, low-speed USB, or 10BASE-T with an external PHY.
 ## File map
 
 - `docs/` - human-readable design notes. Keep facts separated from proposals.
-- `src/` - RTL. Currently no RTL.
-- `test/` - testbenches and cocotb tests. Currently no tests.
+- `info.yaml` - Tiny Tapeout metadata: 8x4 tiles, top module
+  `tt_um_drabart_protocol_emulator`, 60 MHz.
+- `src/` - RTL. `src/project.v` is the base addition design; `src/config.json` is
+  the template LibreLane config.
+- `test/` - cocotb testbench and Makefile. RTL test currently passes.
 - `hardware/` - Pmod and test-hardware notes. Currently no hardware files.
-- `tools/` - assembler, host scripts, utilities. Currently no tools.
+- `tools/` - local env/helper scripts: `env-sim.sh`, `env-asic.sh`,
+  `run-rtl-tests.sh`, `run-harden.sh`.
+- `.github/workflows/` - Tiny Tapeout test/gds/fpga/docs workflows.
+
+## Local toolchain facts
+
+- OSS CAD Suite installed at `~/ttsetup/oss-cad-suite` (Icarus, Verilator,
+  Yosys, SymbiYosys, GTKWave, bundled Python 3.11/cocotb).
+- Python venv at `~/ttsetup/venv` (Python 3.13, tt-support-tools deps +
+  LibreLane 3.1.0rc1). Used for `tt_tool.py`/LibreLane, not Icarus/cocotb.
+- PDK at `~/ttsetup/pdk` (`ihp-sg13cmos5l`).
+- `tt-support-tools` cloned in `tt/` (gitignored).
+- Docker daemon is not running; local hardening uses Podman via
+  `LIBRELANE_CONTAINER_ENGINE=/usr/bin/podman`.
+- Icarus/cocotb must use OSS CAD Suite's bundled Python/cocotb. Mixing the
+  Python 3.13 venv with OSS `vvp` fails to initialize Python.
+- RTL test: `./tools/run-rtl-tests.sh` (passes).
+- Hardening: `./tools/run-harden.sh`. The 8x4 template's Magic DRC step took
+  longer than 5 minutes on this machine; intermediate GDS is at
+  `runs/wokwi/58-klayout-streamout/`.
+- Gate-level: after hardening, copy `runs/wokwi/final/nl/<top>.nl.v` to
+  `test/gate_level_netlist.v` and run `make -B GATES=yes` with `env-sim.sh`.
 
 ## Coding conventions
 

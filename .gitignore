@@ -54,3 +54,11 @@ pdks/
 # Local scratch
 tmp/
 scratch/
+# Tiny Tapeout template / local tooling
+tt/
+tt_submission/
+src/user_config.json
+src/config_merged.json
+test/gate_level_netlist.v
+test/sim_build/
+gds_render.png

@@ -140,11 +140,24 @@ protocol_emulator/
     09-glossary.md          Terms and abbreviations
     10-architecture.md      CPU/PIO/FSM options, area budget, throughput
     11-reference-implementations.md  Pico Ethernet/USB projects and lessons
-  src/                      RTL goes here
-  test/                     Testbenches and cocotb tests go here
+    12-local-toolchain.md   Tiny Tapeout local Verilog flow, tests, hardening
+    13-install-arch.md      From-scratch Arch Linux installation guide
+  info.yaml                 Tiny Tapeout project metadata (8x4 tiles)
+  src/                      RTL goes here (src/project.v, src/config.json)
+  test/                     cocotb/Verilog tests go here
   hardware/                 Pmods and test hardware notes
-  tools/                    Assembler, host scripts, utilities
+  tools/                    Local environment and helper scripts
 ```
+
+## Quick start (local toolchain)
+
+```sh
+./tools/run-rtl-tests.sh
+./tools/run-harden.sh
+```
+
+See [docs/12-local-toolchain.md](docs/12-local-toolchain.md) for the local
+environment paths, Podman/Docker notes, and gate-level test steps.
 
 ## Read in this order
 
@@ -158,6 +171,8 @@ protocol_emulator/
 8. [docs/09-glossary.md](docs/09-glossary.md) - terms and abbreviations.
 9. [docs/10-architecture.md](docs/10-architecture.md) - CPU/PIO/FSM and area budget.
 10. [docs/11-reference-implementations.md](docs/11-reference-implementations.md) - Pico Ethernet/USB references.
+11. [docs/12-local-toolchain.md](docs/12-local-toolchain.md) - local Tiny Tapeout flow.
+12. [docs/13-install-arch.md](docs/13-install-arch.md) - install on Arch Linux.
 
 ## Important traps
 
@@ -208,6 +223,9 @@ usage.
 - [x] Toolchain survey.
 - [x] Pin budget.
 - [x] Architecture options, area budget, and Pico reference survey.
+- [x] Tiny Tapeout IHP Verilog template integrated (8x4, base module).
+- [x] Local RTL test passing with cocotb/Icarus.
+- [ ] Full local hardening and gate-level test.
 - [ ] Choose architecture (CPU, PIO, FSMD, hybrid).
 - [ ] Derive initial instruction set from protocol primitives.
 - [ ] Define instruction set and program memory.
