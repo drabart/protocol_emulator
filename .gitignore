@@ -55,7 +55,6 @@ pdks/
 tmp/
 scratch/
 # Tiny Tapeout template / local tooling
-tt/
 tt_submission/
 src/user_config.json
 src/config_merged.json

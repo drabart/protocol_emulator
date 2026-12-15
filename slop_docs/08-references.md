@@ -65,7 +65,7 @@
   https://github.com/raspberrypi/pico-sdk
 
 Architecture notes and lessons from these projects:
-[docs/11-reference-implementations.md](11-reference-implementations.md).
+[slop_docs/11-reference-implementations.md](11-reference-implementations.md).
 
 ## FPGA boards
 

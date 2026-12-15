@@ -22,6 +22,7 @@ protocol programs are still being designed.
 | Other pins | clock, reset |
 | I/O voltage | 3.3 V on the Tiny Tapeout demo board |
 | Clock | RP2350-generated, 60 MHz is supported |
+| Project clock | 50 MHz currently (`info.yaml` 50 MHz, `CLOCK_PERIOD` 20 ns); can be raised later |
 | Analog pads | None; analog/mixed-signal inside the design is allowed if it passes precheck |
 | Deadline | 18 January 2027 |
 | Shuttle | March 2027 CMOS5L, subject to foundry schedule |
@@ -61,7 +62,7 @@ The core protocol logic must be on the TT chip, in its program.
   link-layer protocol.
 - Other endpoint: PC/switch/device implements its own protocol stack.
 
-See [docs/11-reference-implementations.md](docs/11-reference-implementations.md)
+See [slop_docs/11-reference-implementations.md](slop_docs/11-reference-implementations.md)
 for the boundary in practice.
 
 ## Architecture direction (proposed)
@@ -71,7 +72,7 @@ and clock-tree overhead. A full RP2350 PIO subsystem (3 blocks, 12 SMs) is too
 big. A single simplified PIO-like engine or microcoded FSMD is realistic; one or
 two SMs plus a fixed SPI host is the current direction.
 
-See [docs/10-architecture.md](docs/10-architecture.md) for the CPU/PIO/FSM
+See [slop_docs/10-architecture.md](slop_docs/10-architecture.md) for the CPU/PIO/FSM
 comparison, gate estimates, throughput check, and instruction-set approach.
 
 ## Reference implementations reviewed
@@ -85,7 +86,7 @@ comparison, gate estimates, throughput check, and instruction-set approach.
   timing reference; stack must be much smaller for TT.
 
 Details and lessons are in
-[docs/11-reference-implementations.md](docs/11-reference-implementations.md).
+[slop_docs/11-reference-implementations.md](slop_docs/11-reference-implementations.md).
 
 ## What this chip can and cannot be
 
@@ -120,7 +121,7 @@ Cannot be:
 
 The ranking is for a minimal working implementation. It assumes external
 PHY/transceiver where needed. Exact pin counts, optional pins, and testability are
-in [docs/02-protocols.md](docs/02-protocols.md).
+in [slop_docs/02-protocols.md](slop_docs/02-protocols.md).
 
 ## Repository map
 
@@ -128,7 +129,9 @@ in [docs/02-protocols.md](docs/02-protocols.md).
 protocol_emulator/
   README.md                 This file: orientation and quick facts
   CLAUDE.md                 Context and working instructions for Claude
-  docs/
+  INSTALL.md                From-scratch Arch Linux installation guide
+  docs/info.md              Tiny Tapeout project datasheet
+  slop_docs/
     01-project.md           Competition, goal, architecture, scope
     02-protocols.md         Protocol facts, core tasks, pins, buffering
     03-hardware-testing.md  What can be tested on the available FPGA boards
@@ -141,8 +144,9 @@ protocol_emulator/
     10-architecture.md      CPU/PIO/FSM options, area budget, throughput
     11-reference-implementations.md  Pico Ethernet/USB projects and lessons
     12-local-toolchain.md   Tiny Tapeout local Verilog flow, tests, hardening
-    13-install-arch.md      From-scratch Arch Linux installation guide
   info.yaml                 Tiny Tapeout project metadata (8x4 tiles)
+  tt/                       Tiny Tapeout support-tools (git submodule)
+  GLOSSARY.md               Concise IC/Tiny Tapeout terminology for the team
   src/                      RTL goes here (src/project.v, src/config.json)
   test/                     cocotb/Verilog tests go here
   hardware/                 Pmods and test hardware notes
@@ -156,23 +160,23 @@ protocol_emulator/
 ./tools/run-harden.sh
 ```
 
-See [docs/12-local-toolchain.md](docs/12-local-toolchain.md) for the local
-environment paths, Podman/Docker notes, and gate-level test steps.
+See [slop_docs/12-local-toolchain.md](slop_docs/12-local-toolchain.md) for the local
+environment paths, Docker notes, and gate-level test steps.
 
 ## Read in this order
 
-1. [docs/01-project.md](docs/01-project.md) - what the competition asks for.
-2. [docs/02-protocols.md](docs/02-protocols.md) - protocol facts and effort.
-3. [docs/03-hardware-testing.md](docs/03-hardware-testing.md) - what can be tested now.
-4. [docs/04-host-spi.md](docs/04-host-spi.md) - proposed MCU interface.
-5. [docs/05-toolchain.md](docs/05-toolchain.md) - software and ASIC flow.
-6. [docs/06-pin-budget.md](docs/06-pin-budget.md) - pin allocation.
-7. [docs/07-open-questions.md](docs/07-open-questions.md) - what is still undecided.
-8. [docs/09-glossary.md](docs/09-glossary.md) - terms and abbreviations.
-9. [docs/10-architecture.md](docs/10-architecture.md) - CPU/PIO/FSM and area budget.
-10. [docs/11-reference-implementations.md](docs/11-reference-implementations.md) - Pico Ethernet/USB references.
-11. [docs/12-local-toolchain.md](docs/12-local-toolchain.md) - local Tiny Tapeout flow.
-12. [docs/13-install-arch.md](docs/13-install-arch.md) - install on Arch Linux.
+1. [slop_docs/01-project.md](slop_docs/01-project.md) - what the competition asks for.
+2. [slop_docs/02-protocols.md](slop_docs/02-protocols.md) - protocol facts and effort.
+3. [slop_docs/03-hardware-testing.md](slop_docs/03-hardware-testing.md) - what can be tested now.
+4. [slop_docs/04-host-spi.md](slop_docs/04-host-spi.md) - proposed MCU interface.
+5. [slop_docs/05-toolchain.md](slop_docs/05-toolchain.md) - software and ASIC flow.
+6. [slop_docs/06-pin-budget.md](slop_docs/06-pin-budget.md) - pin allocation.
+7. [slop_docs/07-open-questions.md](slop_docs/07-open-questions.md) - what is still undecided.
+8. [slop_docs/09-glossary.md](slop_docs/09-glossary.md) - terms and abbreviations.
+9. [slop_docs/10-architecture.md](slop_docs/10-architecture.md) - CPU/PIO/FSM and area budget.
+10. [slop_docs/11-reference-implementations.md](slop_docs/11-reference-implementations.md) - Pico Ethernet/USB references.
+11. [slop_docs/12-local-toolchain.md](slop_docs/12-local-toolchain.md) - local Tiny Tapeout flow.
+12. [INSTALL.md](INSTALL.md) - install on Arch Linux.
 
 ## Important traps
 
@@ -225,7 +229,8 @@ usage.
 - [x] Architecture options, area budget, and Pico reference survey.
 - [x] Tiny Tapeout IHP Verilog template integrated (8x4, base module).
 - [x] Local RTL test passing with cocotb/Icarus.
-- [ ] Full local hardening and gate-level test.
+- [x] Full local hardening completed (DRC/LVS/Antenna passed).
+- [ ] Gate-level test.
 - [ ] Choose architecture (CPU, PIO, FSMD, hybrid).
 - [ ] Derive initial instruction set from protocol primitives.
 - [ ] Define instruction set and program memory.

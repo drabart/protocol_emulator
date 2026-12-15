@@ -116,17 +116,17 @@ CRC.
 A good compromise is one or two PIO-like engines with shared shifters, counters,
 timers, FIFOs, and an optional CRC unit.
 
-## Throughput check at 60 MHz
+## Throughput check at 50 MHz (current project clock)
 
-| Protocol | Cycles per byte at 60 MHz | Notes |
+| Protocol | Cycles per byte at 50 MHz | Notes |
 |---|---:|---|
-| 10BASE-T Ethernet | 48 | 6 cycles/bit. Tight. Needs efficient code or hardware CRC/shift help. |
-| USB low-speed | 320 | Plenty |
-| CAN 1 Mbit/s | 480 | Plenty |
-| UART 115200 | ~5200 | Trivial |
-| I2C 400 kHz | ~1200 | Trivial |
-| SPI 10 MHz | ~48 | Tight but okay with hardware shift |
-| SPI 25 MHz | ~19 | Needs hardware shift/FIFO, not software bit-banging |
+| 10BASE-T Ethernet | 40 | 5 cycles/bit. Tight. Needs efficient code or hardware CRC/shift help. |
+| USB low-speed | ~267 | Plenty |
+| CAN 1 Mbit/s | 400 | Plenty |
+| UART 115200 | ~4340 | Trivial |
+| I2C 400 kHz | ~1000 | Trivial |
+| SPI 10 MHz | ~40 | Tight but okay with hardware shift |
+| SPI 25 MHz | ~16 | Needs hardware shift/FIFO, not software bit-banging |
 
 UART, SPI, I2C, PS/2, JTAG, SWD, CAN, and USB low-speed are comfortable for a
 small engine. 10BASE-T is the one that needs care. CRC-32 in software may be too

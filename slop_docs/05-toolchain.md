@@ -99,7 +99,7 @@ Use Vivado for:
 
 - Synthesis and implementation on PYNQ-Z2 or RK-ZYNQ7100-F.
 - ILA/VIO debug.
-- Timing checks at 60 MHz or the chosen clock.
+- Timing checks at 50 MHz (current) or the chosen clock.
 - Testing with real Ethernet/USB/CAN hardware.
 - Vitis or PYNQ/Linux for PS-side tests.
 
@@ -141,14 +141,14 @@ The current Tiny Tapeout IHP flow uses:
 - KLayout and Magic.
 - IHP SG13CMOS5L PDK.
 - Docker for the local hardening environment.
-- GitHub Actions `tt-gds-action`.
+- No GitHub Actions workflows are included in this repository.
 
 Typical setup:
 
 ```sh
 git clone <your-project>
 cd <your-project>
-git clone https://github.com/TinyTapeout/tt-support-tools tt
+git submodule update --init --recursive
 
 mkdir ~/ttsetup
 python3 -m venv ~/ttsetup/venv
@@ -157,9 +157,9 @@ pip install -r tt/requirements.txt
 
 export PDK_ROOT=~/ttsetup/pdk
 export PDK=ihp-sg13cmos5l
-export LIBRELANE_TAG=3.1.0.dev8   # use the version from your GDS action
+export LIBRELANE_CONTAINER_ENGINE="$(command -v docker)"
 
-pip install librelane==$LIBRELANE_TAG
+pip install librelane==3.1.0rc1
 ```
 
 Hardening:
@@ -184,22 +184,14 @@ Viewing:
 ./tt/tt_tool.py --pdk $PDK --open-in-klayout
 ```
 
-Use the exact LibreLane version from the `tt-gds-action` tag used by the project.
-The version above is from the local-hardening guide at the time of writing and
-may change.
+Use LibreLane `3.1.0rc1` for the current `ihp-sg13cmos5l` flow. The version may
+change with the Tiny Tapeout action/tag over time.
 
 ## CI
 
-Recommended GitHub Actions:
-
-- RTL tests with cocotb/Verilator or Icarus.
-- Lint with Verilator.
-- GDS hardening with the TT action.
-- Gate-level tests.
-- Optional formal checks.
-
-Keep the RTL tests fast enough for every push. Run hardening on tags or
-manually if it is slow.
+No GitHub Actions workflows are included in this repository. Local RTL tests
+and local Docker hardening are the supported flow. Add CI only if explicitly
+requested.
 
 ## Host tools
 

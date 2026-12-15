@@ -12,4 +12,4 @@ Planned items:
 - Disassembler or trace decoder.
 - FPGA test scripts.
 
-Current status: no tools yet. See `docs/04-host-spi.md` for the proposed host interface.
+Current status: no tools yet. See `slop_docs/04-host-spi.md` for the proposed host interface.
