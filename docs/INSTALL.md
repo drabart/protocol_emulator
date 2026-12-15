@@ -280,3 +280,18 @@ finished GDS after completion.
 - [ ] `tt-support-tools` exists in `tt/`.
 - [ ] `./tools/run-rtl-tests.sh` passes.
 - [ ] `./tools/run-harden.sh` produces `runs/wokwi/final/` GDS.
+### `ModuleNotFoundError: No module named 'git'` from `tt_tool.py`
+
+`tools/env-asic.sh` must be **sourced**, not executed. Running `./tools/env-asic.sh` exports variables only in a temporary subprocess, so the shell still uses the wrong Python. Use:
+
+```sh
+source tools/env-asic.sh
+which python    # should be ~/ttsetup/venv/bin/python
+```
+
+If Docker says permission denied, refresh your group membership in the current shell:
+
+```sh
+newgrp docker
+source tools/env-asic.sh
+```

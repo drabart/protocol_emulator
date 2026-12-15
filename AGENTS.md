@@ -2,7 +2,7 @@
 
 This repository's agent guide is `CLAUDE.md`.
 
-Read `CLAUDE.md`, then `README.md`, then the files in `slop_docs/` in numeric order.
+Read `CLAUDE.md`, then `README.md`, then `docs/OVERVIEW.md`, `docs/INSTALL.md`, and `docs/GLOSSARY.md`, then the files in `slop_docs/` in numeric order.
 
 Key rules:
 

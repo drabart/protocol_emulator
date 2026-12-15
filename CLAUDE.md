@@ -54,19 +54,20 @@ I2C, PS/2, JTAG, SWD, CAN, low-speed USB, or 10BASE-T with an external PHY.
 
 ## Read these first
 
-1. README.md - orientation and quick facts.
-2. slop_docs/01-project.md - competition and scope.
-3. slop_docs/02-protocols.md - protocol details, pins, buffering.
-4. slop_docs/03-hardware-testing.md - board-specific testability.
-5. slop_docs/04-host-spi.md - current host protocol draft.
-6. slop_docs/05-toolchain.md - software and ASIC flow.
-7. slop_docs/06-pin-budget.md - pin allocation.
-8. slop_docs/07-open-questions.md - unresolved decisions.
-9. slop_docs/09-glossary.md - terms and abbreviations.
-10. slop_docs/10-architecture.md - CPU/PIO/FSM options, area budget, throughput.
-11. slop_docs/11-reference-implementations.md - Pico Ethernet/USB references.
-12. slop_docs/12-local-toolchain.md - local Tiny Tapeout setup and commands.
-13. INSTALL.md - from-scratch Arch Linux install guide.
+1. README.md - short orientation.
+2. docs/OVERVIEW.md - detailed project description and decisions.
+3. docs/INSTALL.md - from-scratch Arch Linux install guide.
+4. docs/GLOSSARY.md - IC/Tiny Tapeout terminology.
+5. slop_docs/01-project.md - competition and scope.
+6. slop_docs/02-protocols.md - protocol details, pins, buffering.
+7. slop_docs/03-hardware-testing.md - board-specific testability.
+8. slop_docs/04-host-spi.md - current host protocol draft.
+9. slop_docs/05-toolchain.md - software and ASIC flow.
+10. slop_docs/06-pin-budget.md - pin allocation.
+11. slop_docs/07-open-questions.md - unresolved decisions.
+12. slop_docs/10-architecture.md - CPU/PIO/FSM options, area budget, throughput.
+13. slop_docs/11-reference-implementations.md - Pico Ethernet/USB references.
+14. slop_docs/12-local-toolchain.md - local Tiny Tapeout setup and commands.
 
 ## Architecture and area facts
 
@@ -106,9 +107,8 @@ I2C, PS/2, JTAG, SWD, CAN, low-speed USB, or 10BASE-T with an external PHY.
 
 ## File map
 
-- `docs/` - Tiny Tapeout datasheet only (`docs/info.md`). Required by the TT flow.
+- `docs/` - team-facing overview (`docs/OVERVIEW.md`), install guide (`docs/INSTALL.md`), glossary (`docs/GLOSSARY.md`), and Tiny Tapeout datasheet (`docs/info.md`).
 - `slop_docs/` - agent/research notes. Keep facts separated from proposals.
-- `INSTALL.md` - top-level Arch Linux installation guide.
 - `info.yaml` - Tiny Tapeout metadata: 8x4 tiles, top module
   `tt_um_drabart_protocol_emulator`, 50 MHz currently.
 - `src/` - RTL. `src/project.v` is the base addition design; `src/config.json` is

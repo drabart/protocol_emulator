@@ -29,8 +29,8 @@ assign uio_oe  = 0;
 It uses `uio_in` as inputs so the input/input-output paths are not optimized
 away. The testbench checks several addition cases, wrapping at 8 bits.
 
-The agent/research notes are in `slop_docs/`. `docs/` is reserved for the Tiny
-Tapeout datasheet (`docs/info.md`), which the TT flow expects.
+Team-facing docs live in `docs/` (overview, install, glossary, Tiny Tapeout
+datasheet). Agent/research notes live in `slop_docs/`.
 
 ## Local environment
 
@@ -317,3 +317,18 @@ source tools/env-asic.sh
 - Final `runs/wokwi/final/` exists.
 - Clock: 50 MHz (`info.yaml` and `CLOCK_PERIOD: 20` match the completed run).
 - Gate-level simulation: not run yet.
+### `ModuleNotFoundError: No module named 'git'` from `tt_tool.py`
+
+`tools/env-asic.sh` must be **sourced**, not executed. Running `./tools/env-asic.sh` exports variables only in a temporary subprocess, so the shell still uses the wrong Python. Use:
+
+```sh
+source tools/env-asic.sh
+which python    # should be ~/ttsetup/venv/bin/python
+```
+
+If Docker says permission denied, refresh your group membership in the current shell:
+
+```sh
+newgrp docker
+source tools/env-asic.sh
+```
