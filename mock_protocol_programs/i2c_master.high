@@ -1,0 +1,123 @@
+// I2C master
+
+struct data_frame {
+    u8 target;
+    u8 r_w;
+    u8 len;
+    u8 data[len];
+}
+
+struct response_frame {
+
+}
+
+# clock xxx
+#define sda pin_in_out_0
+#define scl pin_out_0
+
+send_nack_info_back()
+    // send data back to rpi
+
+    main()
+
+write_data()
+    setup sda out
+
+    // load data byte
+    reg_b << fifo_in.byte;
+    iter reg_j 7..=0 
+        sda = reg_j@reg_b; // read jth bit from the register
+        scl = high;
+        scl = low;
+
+
+    setup sda in;
+
+    scl = high;
+    // got NACK
+    if sda.value == high {
+        // drop the remaining bytes
+        iter reg_j reg_i+1..reg_a
+            reg_b << fifo_in.byte;
+
+        send_nack_info_back()
+    }
+    scl = low;
+    
+    /back
+
+read_data()
+    setup sda in
+
+    iter reg_j 7..=0 
+        scl = high;
+        reg_j@reg_b = sda.value; // read jth bit from the input
+        scl = low;
+
+    // got NACK
+    scl = high;
+    if sda.value == high {
+        // drop the remaining bytes
+        iter reg_j reg_i+1..reg_a
+            reg_b << fifo_in.byte;
+
+        send_nack_info_back()
+    }
+    scl = low;
+    
+    /back
+
+main()
+    while (true) {
+        if !fifo_in.has_data {
+            continue;
+        }
+
+        setup sda out;
+
+        sda = low;
+        scl = low;
+
+        // load "target" byte
+        reg_a << fifo_in.byte;
+
+        iter reg_i 6..=0 
+            sda = reg_i@reg_a; // read ith bit from the register
+            scl = high;
+            scl = low;
+
+        // load "r_w" byte
+        reg_c << fifo_in.byte;
+        
+        sda = 0@reg_c;
+        scl = high;
+        scl = low;
+
+        setup sda in;
+
+        // got NACK
+        if sda.value == high {
+            // load len
+            reg_a << fifo_in.byte;
+            // drop the remaining bytes
+            iter reg_i 0..reg_a
+                reg_a << fifo_in.byte;
+
+            send_nack_info_back()
+        }
+
+        // load len
+        if 0@reg_c == 0 {
+            reg_a << fifo_in.byte;
+        }
+
+        iter reg_i 0..reg_a
+            if 0@reg_c == 0 {
+                // write
+                write_data()
+            } else {
+                // read
+                read_data()
+            }
+            
+    }
