@@ -8,15 +8,23 @@ struct data_frame {
 }
 
 struct response_frame {
-
+    bool valid;
+    u8 data[len];
 }
 
 # clock xxx
 #define sda pin_in_out_0
 #define scl pin_out_0
 
-send_nack_info_back()
+send_nack_info_back(r_w, len)
     // send data back to rpi
+    // not valid
+    fifo_out << u8_0;
+    if r_w {
+        // empty data
+        iter reg_i 0..len
+            fifo_out << u8_0
+    }
 
     main()
 
