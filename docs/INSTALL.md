@@ -186,9 +186,8 @@ name `wokwi` is only the legacy Tiny Tapeout run-directory name, not a tool in
 the design.
 
 For the 8x4 tile template, the design contains a large filler-cell array. Magic
-DRC can take tens of minutes for even the trivial base design. On the
-development machine a complete run took about 26.5 minutes, with Magic DRC
-taking about 24 minutes. Final outputs are in `runs/wokwi/final/`.
+DRC can take tens of minutes for even a small design. Final outputs are written
+to `runs/wokwi/final/` after a successful run.
 
 ## 8. Gate-level test
 

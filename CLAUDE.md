@@ -135,9 +135,9 @@ I2C, PS/2, JTAG, SWD, CAN, low-speed USB, or 10BASE-T with an external PHY.
 - Icarus/cocotb must use OSS CAD Suite's bundled Python/cocotb. Mixing the
   Python 3.13 venv with OSS `vvp` fails to initialize Python.
 - RTL test: `./tools/run-rtl-tests.sh` (passes).
-- Hardening: `./tools/run-harden.sh`. A full run completed successfully:
-  DRC/LVS/Antenna passed; Magic DRC alone took about 24 minutes for the 8x4
-  filler-heavy template. Final outputs are in `runs/wokwi/final/`.
+- Hardening: `./tools/run-harden.sh`. Generated `runs/` output is not tracked;
+  hardening must be rerun in an environment with Docker, LibreLane, and the
+  IHP PDK.
 - `runs/` is generated output and gitignored. `runs/wokwi/` is the default TT
   run-directory name (Wokwi is a legacy template name, not part of the design).
 - Gate-level: copy `runs/wokwi/final/nl/<top>.nl.v` to
