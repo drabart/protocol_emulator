@@ -36,15 +36,15 @@ datasheet). Agent/research notes live in `slop_docs/`.
 
 Expected outside the repository:
 
-- **OSS CAD Suite**: expected at `~/ttsetup/oss-cad-suite`
+- **OSS CAD Suite**: expected at `/opt/ttsetup/oss-cad-suite`
   - Icarus Verilog, Verilator, Yosys, SymbiYosys, GTKWave, and its own bundled
     Python 3.11 + cocotb 2.1.0.dev.
   - Release: `oss-cad-suite-linux-x64-20261215`.
-- **Python venv**: expected at `~/ttsetup/venv`
+- **Python venv**: expected at `/opt/ttsetup/venv`
   - Python 3.13.
   - Contains tt-support-tools requirements and LibreLane `3.1.0rc1`.
   - Used for `tt_tool.py` and LibreLane, not for Icarus/cocotb.
-- **PDK**: expected at `~/ttsetup/pdk`
+- **PDK**: expected at `/opt/ttsetup/pdk`
   - IHP `ihp-sg13cmos5l`, downloaded by LibreLane/ciel.
 - **Docker**: required container engine for hardening. The repository does not
   install or vendor host-level dependencies.
@@ -288,11 +288,9 @@ Threads and resources:
 Once hardening completes, use the unpowered IHP netlist:
 
 ```sh
-source tools/env-sim.sh
-cd test
-TOP_MODULE=$(cd .. && ../tt/tt_tool.py --pdk "$PDK" --print-top-module)
-cp "../runs/wokwi/final/nl/${TOP_MODULE}.nl.v" gate_level_netlist.v
-make -B GATES=yes
+TOP_MODULE=tt_um_drabart_protocol_emulator  # project.top_module in info.yaml
+cp "runs/wokwi/final/nl/${TOP_MODULE}.nl.v" test/gate_level_netlist.v
+./tools/run-rtl-tests.sh GATES=yes
 ```
 
 The Makefile loads the IHP standard-cell and I/O Verilog models and the
@@ -319,7 +317,7 @@ source tools/env-asic.sh
 
 ```sh
 source tools/env-asic.sh
-which python    # should be ~/ttsetup/venv/bin/python
+which python    # should be /opt/ttsetup/venv/bin/python
 ```
 
 If Docker says permission denied, refresh your group membership in the current shell:

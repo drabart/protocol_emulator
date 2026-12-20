@@ -123,11 +123,11 @@ I2C, PS/2, JTAG, SWD, CAN, low-speed USB, or 10BASE-T with an external PHY.
 
 ## Local toolchain facts
 
-- OSS CAD Suite installed at `~/ttsetup/oss-cad-suite` (Icarus, Verilator,
+- OSS CAD Suite default location `/opt/ttsetup/oss-cad-suite` (Icarus, Verilator,
   Yosys, SymbiYosys, GTKWave, bundled Python 3.11/cocotb).
-- Python venv at `~/ttsetup/venv` (Python 3.13, tt-support-tools deps +
+- Python venv default location `/opt/ttsetup/venv` (Python 3.13, tt-support-tools deps +
   LibreLane 3.1.0rc1). Used for `tt_tool.py`/LibreLane, not Icarus/cocotb.
-- PDK at `~/ttsetup/pdk` (`ihp-sg13cmos5l`).
+- PDK default location `/opt/ttsetup/pdk` (`ihp-sg13cmos5l`).
 - `tt-support-tools` is a git submodule in `tt/`. Needed for `tt_tool.py` and
   the `tt/tech/ihp-sg13cmos5l/def/tt_block_8x4_pgvdd.def` template.
 - Docker only for hardening. No Podman fallback. Set
@@ -184,7 +184,7 @@ ASIC:
 Typical local hardening commands:
 
 ```sh
-export PDK_ROOT=~/ttsetup/pdk
+export PDK_ROOT=/opt/ttsetup/pdk
 export PDK=ihp-sg13cmos5l
 export LIBRELANE_CONTAINER_ENGINE="$(command -v docker)"
 ./tt/tt_tool.py --pdk $PDK --create-user-config
