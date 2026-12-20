@@ -201,7 +201,7 @@ usage.
 - [x] Architecture options, area budget, and Pico reference survey.
 - [x] Tiny Tapeout IHP Verilog template integrated (8x4, base module).
 - [x] Local RTL test passing with cocotb/Icarus.
-- [x] Full local hardening completed (DRC/LVS/Antenna passed).
+- [ ] Harden through LibreLane and confirm DRC/LVS/antenna results.
 - [ ] Gate-level test.
 - [ ] Choose architecture (CPU, PIO, FSMD, hybrid).
 - [ ] Derive initial instruction set from protocol primitives.
@@ -209,4 +209,4 @@ usage.
 - [ ] Finalize SPI register map and host toolchain.
 - [ ] Implement and verify first protocol (UART, SPI, or I2C).
 - [ ] Build FPGA test harness.
-- [ ] Harden through LibreLane and run gate-level tests.
+- [ ] Run gate-level tests after hardening.
