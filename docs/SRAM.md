@@ -1,25 +1,25 @@
 # SRAM blocks
 
-The bring-up design currently carries one IHP SG13G2 **512x16 single-port**
-SRAM hard macro:
+The bring-up design carries two IHP SG13G2 **single-port** SRAM hard macros:
 
 | Instance | Role | Size | Macro |
 |---|---|---|---|
-| `sram_prog` | program memory | 512 x 16 = 1 KiB | `RM_IHPSG13_1P_512x16_c2_bm_bist` |
+| `sram_prog` | instruction memory | 1024 x 16 = 2 KiB | `RM_IHPSG13_1P_1024x16_c2_bm_bist` |
+| `sram_data` | data memory | 512 x 16 = 1 KiB | `RM_IHPSG13_1P_512x16_c2_bm_bist` |
 
-This is step 1. The intended design adds `sram_data` as a second instance of
-the same cell. Two independent single-port blocks give instruction fetch and
-data access in the same cycle without a dual-port bit cell, and they cannot
-collide: code and data are separate address spaces (Harvard).
+Two independent single-port blocks give instruction fetch and data access in
+the same cycle without a dual-port bit cell, and they cannot collide: code and
+data are separate address spaces (Harvard).
 
 ## How the macro is attached
 
 There is no automatic discovery of the macro directory. Four pieces make the
 link:
 
-1. **Verilog stub** - `src/RM_IHPSG13_1P_512x16_c2_bm_bist.v` is an empty
-   module with the macro's port list. It is listed in `info.yaml`
-   `source_files`, so synthesis sees a blackbox cell.
+1. **Verilog stub** - `src/RM_IHPSG13_1P_1024x16_c2_bm_bist.v` and
+   `src/RM_IHPSG13_1P_512x16_c2_bm_bist.v` are empty modules with the macro
+   port lists. They are listed in `info.yaml` `source_files`, so synthesis
+   sees blackbox cells.
 2. **`MACROS` in `src/config.json`** - names the macro cell and points at the
    physical/timing views in the `IHP-Open-PDK` git submodule:
    - `gds` - the hard macro layout, merged into the final GDS
@@ -29,8 +29,8 @@ link:
      one; the flow's fast corner is m40C, so that is the closest available.
    - `nl` - the Verilog stub above
    - `spice` - CDL used for LVS (blackboxed, see below)
-   - `instances` - the instance name (`sram_prog`) and its `location` /
-     `orientation` in the die
+   - `instances` - the instance names (`sram_prog`, `sram_data`) and their
+     `location` / `orientation` in the die
 3. **PDN** - `PDN_MACRO_CONNECTIONS` ties the macro power pins (`VDD!`,
    `VDDARRAY!`, `VSS!`) to the design's `VPWR` / `VGND`. The format is
    `<instance> <power net> <ground net> <power pin> <ground pin>`; one line
@@ -76,26 +76,27 @@ full word, or a byte mask). Tie `A_BIST_*` off (`BIST_EN = 0`) when unused.
 At 50 MHz the 7.2 ns worst-case clock-to-output leaves about 12.8 ns for the
 rest of the cycle. At 100 MHz it would not close.
 
-## Adding the data block
+## Adding another block
 
 ### Same size (another 512x16)
 
-For the next bring-up step, add `sram_data`:
+The current design already has `sram_data`; these steps add another 512x16
+for a third buffer:
 
-1. Instantiate the stub again in `src/project.v` as `sram_data` and connect
-   all ports. Use its outputs, or synthesis may remove it.
+1. Instantiate the stub again in `src/project.v` with a new instance name and
+   connect all ports. Use its outputs, or synthesis may remove it.
 2. Add the instance under `MACROS.RM_IHPSG13_1P_512x16_c2_bm_bist.instances`
    in `src/config.json`:
    ```json
-   "sram_data": { "location": [100, 350], "orientation": "N" }
+   "sram_extra": { "location": [800, 100], "orientation": "N" }
    ```
    The 512x16 cell is 236.80 um wide x 191.34 um tall at `N`; keep instances
    from overlapping each other and the pad ring. The 8x4 die is
    1724.16 x 710.64 um.
 3. Add PDN lines for the new instance:
    ```json
-   "sram_data VPWR VGND VDD! VSS!",
-   "sram_data VPWR VGND VDDARRAY! VSS!"
+   "sram_extra VPWR VGND VDD! VSS!",
+   "sram_extra VPWR VGND VDDARRAY! VSS!"
    ```
 4. No new stub or `MACROS` entry is needed - it is the same cell.
 
@@ -127,9 +128,8 @@ halo/power rings):
 | `RM_IHPSG13_2P_512x16_c2_bm_bist` | 2 | 512 | 1 | 88,482 | 0.088 |
 | `RM_IHPSG13_2P_1024x16_c2_bm_bist` | 2 | 1024 | 2 | 155,154 | 0.155 |
 
-Current step: **one 512x16 1-port block = 45,309 um^2 (0.0453 mm^2)** for 512
-words. Adding `sram_data` brings it to **two blocks = 90,619 um^2
-(0.0906 mm^2)** for 1024 words total, 512 instructions + 512 data words.
+Current design: **1024x16 instruction + 512x16 data = 124,983 um^2
+(0.125 mm^2)** for 1536 words total (1024 instructions + 512 data).
 
 Trade-offs:
 
@@ -169,9 +169,10 @@ the synthesis blackbox stub.
 
 ## Bring-up self-test
 
-`src/project.v` writes `{7'h55, addr}` to `sram_prog`, reads it back, compares,
-and advances. One address takes three cycles (WRITE, READ, CHECK) because the
-read data is registered. A full sweep is 1536 cycles.
+`src/project.v` sweeps the 1024x16 instruction SRAM, the 512x16 data SRAM, and
+the 16 x 16 register block. One SRAM word takes three cycles (WRITE, READ,
+CHECK); one register entry takes two (WRITE, CHECK). A full pass is 4640
+cycles; the final register read is `0xa5cf` (low byte `0xcf`).
 
 | Pin | Direction | Meaning |
 |---|---|---|
@@ -181,11 +182,10 @@ read data is registered. A full sweep is 1536 cycles.
 | `uo_out[1]` | out | done |
 | `uo_out[2]` | out | error (latched mismatch) |
 | `uo_out[3]` | out | pass (`done && !error`) |
-| `uo_out[7:4]` | out | current address `[8:5]` |
-| `uio_out[7:0]` | out | read data, low byte (`uio_oe = 0xFF`) |
+| `uo_out[7:4]` | out | instruction address `[9:6]` |
+| `uio_out[7:0]` | out | last read data, low byte (`uio_oe = 0xFF`) |
 
 The self-test is a bring-up harness, not the CPU interface. When the CPU is
-added, remove the sweep logic and wire the block to the fetch and load/store
-paths. Remember the CPU address width: 512 words = 9-bit addresses, so a 9-bit
-program counter reaches the whole program block; a 10-bit PC would need a
-1024x16 program block.
+added, remove the sweep logic and wire the memories to the fetch and
+load/store paths. The instruction block is 1024 words = 10-bit addresses; the
+data block is 512 words = 9-bit addresses.

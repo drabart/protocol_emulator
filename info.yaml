@@ -18,6 +18,7 @@ project:
   # Don't forget to also update `PROJECT_SOURCES` in test/Makefile.
   source_files:
     - "project.v"
+    - "RM_IHPSG13_1P_1024x16_c2_bm_bist.v"
     - "RM_IHPSG13_1P_512x16_c2_bm_bist.v"
     - "register_block.v"
 
@@ -39,10 +40,10 @@ pinout:
   uo[1]: "DONE"
   uo[2]: "ERROR"
   uo[3]: "PASS"
-  uo[4]: "ADDR5"
-  uo[5]: "ADDR6"
-  uo[6]: "ADDR7"
-  uo[7]: "ADDR8"
+  uo[4]: "ADDR6"
+  uo[5]: "ADDR7"
+  uo[6]: "ADDR8"
+  uo[7]: "ADDR9"
 
   # Bidirectional pins (outputs: SRAM read data, low byte)
   uio[0]: "DOUT0"

@@ -6,12 +6,14 @@
 `default_nettype none
 
 /*
- * Bring-up top level: one IHP 512x16 single-port SRAM hard macro.
+ * Bring-up top level: instruction + data SRAM and the register block.
  *
- * Step 1 of the memory bring-up. The block runs a self-checking write/read
- * sweep so the hard macro is really used before the CPU exists (an unconnected
- * cell would be optimized away). Add sram_data as the next step once this
- * passes; see docs/SRAM.md.
+ * The three blocks run a self-checking sweep so they are really used before
+ * the CPU exists (unconnected cells would be optimized away):
+ *
+ *   1. sram_prog 1024x16 instruction SRAM: write/read {6'h2A, addr}
+ *   2. sram_data  512x16 data SRAM:        write/read {7'h55, addr}
+ *   3. register_block (16 x 16):           write/read {12'hA5C, index}
  *
  * Control and status:
  *   ui_in[0]   = unused
@@ -19,16 +21,18 @@
  *   ui_in[7:2] = unused
  *
  *   uo_out[0]   = busy
- *   uo_out[1]   = done (one full sweep finished)
+ *   uo_out[1]   = done (all three sweeps finished)
  *   uo_out[2]   = error (latched mismatch)
  *   uo_out[3]   = pass (done && !error)
- *   uo_out[7:4] = current address bits [8:5] (progress)
+ *   uo_out[7:4] = progress (instruction address bits [9:6])
  *
- *   uio_out[7:0] = read data low byte (uio_oe = 8'hFF)
+ *   uio_out[7:0] = last read data, low byte (uio_oe = 8'hFF)
  *
- * Each single-port block takes one operation per cycle. A location costs
- * three cycles: WRITE, READ, CHECK (the macro output is registered, so the
- * data is compared in the cycle after the read is issued).
+ * Each single-port SRAM location costs three cycles (WRITE, READ, CHECK);
+ * the register block costs two (WRITE, CHECK). The final read is
+ * register 15, whose low byte is 0xcf.
+ *
+ * See docs/SRAM.md for the macro attachment and sizing.
  */
 module tt_um_drabart_protocol_emulator (
     input  wire [7:0] ui_in,    // Dedicated inputs
@@ -41,54 +45,91 @@ module tt_um_drabart_protocol_emulator (
     input  wire       rst_n     // reset_n - low to reset
 );
 
-  localparam ADDR_W = 9;        // 512 words
   localparam DATA_W = 16;
 
-  localparam [1:0] S_WRITE = 2'd0;
-  localparam [1:0] S_READ  = 2'd1;
-  localparam [1:0] S_CHECK = 2'd2;
-  localparam [1:0] S_DONE  = 2'd3;
+  localparam [3:0] S_WRITE_I  = 4'd0;
+  localparam [3:0] S_READ_I   = 4'd1;
+  localparam [3:0] S_CHECK_I  = 4'd2;
+  localparam [3:0] S_WRITE_D  = 4'd3;
+  localparam [3:0] S_READ_D   = 4'd4;
+  localparam [3:0] S_CHECK_D  = 4'd5;
+  localparam [3:0] S_REG_WRITE = 4'd6;
+  localparam [3:0] S_REG_CHECK = 4'd7;
+  localparam [3:0] S_DONE     = 4'd8;
 
-  reg [ADDR_W-1:0] addr;
-  reg [1:0]        state;
-  reg              error;
-  reg              done;
+  reg [9:0]  addr;
+  reg [3:0]  state;
+  reg        error;
+  reg        done;
 
-  // Address-dependent pattern: a stuck address or data bit shows up as a
-  // mismatch, and the low byte is predictable in the testbench (0xff).
-  wire [DATA_W-1:0] pattern = {7'h55, addr};
-  wire [DATA_W-1:0] sram_dout;
+  // Instruction: 1024 words, 10-bit address. Data: 512 words, 9-bit address.
+  // Register file: 16 x 16, 4-bit index.
+  wire [DATA_W-1:0] pat_i = {6'h2A, addr[9:0]};
+  wire [DATA_W-1:0] pat_d = {7'h55, addr[8:0]};
+  wire [DATA_W-1:0] pat_r = {12'hA5C, addr[3:0]};
+
+  wire [DATA_W-1:0] instr_dout;
+  wire [DATA_W-1:0] data_dout;
+  wire [DATA_W-1:0] reg_a;
+  wire [DATA_W-1:0] reg_b;
 
   wire restart = ui_in[1];
 
-  wire sram_men = 1'b1;
-  wire sram_wen = (state == S_WRITE);
-  wire sram_ren = (state == S_READ);
+  wire instr_wen = (state == S_WRITE_I);
+  wire instr_ren = (state == S_READ_I);
+  wire data_wen  = (state == S_WRITE_D);
+  wire data_ren  = (state == S_READ_D);
+  wire reg_we    = (state == S_REG_WRITE);
 
   always @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
-      addr  <= {ADDR_W{1'b0}};
-      state <= S_WRITE;
+      addr  <= 10'd0;
+      state <= S_WRITE_I;
       error <= 1'b0;
       done  <= 1'b0;
     end else if (restart) begin
-      addr  <= {ADDR_W{1'b0}};
-      state <= S_WRITE;
+      addr  <= 10'd0;
+      state <= S_WRITE_I;
       error <= 1'b0;
       done  <= 1'b0;
     end else begin
       case (state)
-        S_WRITE: state <= S_READ;
-        S_READ:  state <= S_CHECK;
-        S_CHECK: begin
-          if (sram_dout != pattern)
+        S_WRITE_I: state <= S_READ_I;
+        S_READ_I:  state <= S_CHECK_I;
+        S_CHECK_I: begin
+          if (instr_dout != pat_i)
             error <= 1'b1;
-          if (addr == {ADDR_W{1'b1}}) begin
+          if (addr == 10'd1023) begin
+            addr  <= 10'd0;
+            state <= S_WRITE_D;
+          end else begin
+            addr  <= addr + 10'd1;
+            state <= S_WRITE_I;
+          end
+        end
+        S_WRITE_D: state <= S_READ_D;
+        S_READ_D:  state <= S_CHECK_D;
+        S_CHECK_D: begin
+          if (data_dout != pat_d)
+            error <= 1'b1;
+          if (addr == 10'd511) begin
+            addr  <= 10'd0;
+            state <= S_REG_WRITE;
+          end else begin
+            addr  <= addr + 10'd1;
+            state <= S_WRITE_D;
+          end
+        end
+        S_REG_WRITE: state <= S_REG_CHECK;
+        S_REG_CHECK: begin
+          if (reg_a != pat_r)
+            error <= 1'b1;
+          if (addr == 10'd15) begin
             state <= S_DONE;
             done  <= 1'b1;
           end else begin
-            addr  <= addr + 1'b1;
-            state <= S_WRITE;
+            addr  <= addr + 10'd1;
+            state <= S_REG_WRITE;
           end
         end
         default: state <= S_DONE;
@@ -96,14 +137,14 @@ module tt_um_drabart_protocol_emulator (
     end
   end
 
-  RM_IHPSG13_1P_512x16_c2_bm_bist sram_prog (
+  RM_IHPSG13_1P_1024x16_c2_bm_bist sram_prog (
       .A_CLK(clk),
-      .A_MEN(sram_men),
-      .A_WEN(sram_wen),
-      .A_REN(sram_ren),
-      .A_ADDR(addr),
-      .A_DIN(pattern),
-      .A_DOUT(sram_dout),
+      .A_MEN(1'b1),
+      .A_WEN(instr_wen),
+      .A_REN(instr_ren),
+      .A_ADDR(addr[9:0]),
+      .A_DIN(pat_i),
+      .A_DOUT(instr_dout),
       .A_BM(16'hFFFF),
       .A_DLY(1'b1),
       .A_BIST_CLK(1'b0),
@@ -111,21 +152,66 @@ module tt_um_drabart_protocol_emulator (
       .A_BIST_MEN(1'b0),
       .A_BIST_WEN(1'b0),
       .A_BIST_REN(1'b0),
-      .A_BIST_ADDR(9'b0),
-      .A_BIST_DIN(16'b0),
-      .A_BIST_BM(16'b0)
+      .A_BIST_ADDR(10'h0),
+      .A_BIST_DIN(16'h0),
+      .A_BIST_BM(16'h0)
   );
+
+  RM_IHPSG13_1P_512x16_c2_bm_bist sram_data (
+      .A_CLK(clk),
+      .A_MEN(1'b1),
+      .A_WEN(data_wen),
+      .A_REN(data_ren),
+      .A_ADDR(addr[8:0]),
+      .A_DIN(pat_d),
+      .A_DOUT(data_dout),
+      .A_BM(16'hFFFF),
+      .A_DLY(1'b1),
+      .A_BIST_CLK(1'b0),
+      .A_BIST_EN(1'b0),
+      .A_BIST_MEN(1'b0),
+      .A_BIST_WEN(1'b0),
+      .A_BIST_REN(1'b0),
+      .A_BIST_ADDR(9'h0),
+      .A_BIST_DIN(16'h0),
+      .A_BIST_BM(16'h0)
+  );
+
+  register_block #(
+      .WIDTH(DATA_W),
+      .SIZE (4)
+  ) registers (
+      .clk              (clk),
+      .rst_n            (rst_n),
+      .writeback_enable (reg_we),
+      .writeback_select (addr[3:0]),
+      .writeback_value  (pat_r),
+      .register_select_a(addr[3:0]),
+      .register_select_b(4'd0),
+      .register_a       (reg_a),
+      .register_b       (reg_b)
+  );
+
+  reg [DATA_W-1:0] shown;
+  always @(*) begin
+    case (state)
+      S_WRITE_I, S_READ_I, S_CHECK_I:       shown = instr_dout;
+      S_WRITE_D, S_READ_D, S_CHECK_D:       shown = data_dout;
+      S_REG_WRITE, S_REG_CHECK, S_DONE:     shown = reg_a;
+      default:                              shown = 16'h0000;
+    endcase
+  end
 
   assign uo_out[0]   = (state != S_DONE);   // busy
   assign uo_out[1]   = done;
   assign uo_out[2]   = error;
   assign uo_out[3]   = done && !error;      // pass
-  assign uo_out[7:4] = addr[8:5];
+  assign uo_out[7:4] = addr[9:6];
 
-  assign uio_out = sram_dout[7:0];
+  assign uio_out = shown[7:0];
   assign uio_oe  = 8'hFF;
 
-  // Unused inputs (kept so lint does not warn about them)
-  wire _unused = &{ena, ui_in[0], uio_in, 1'b0};
+  // Unused inputs/outputs (kept so lint does not warn about them)
+  wire _unused = &{ena, ui_in[0], uio_in, reg_b, 1'b0};
 
 endmodule

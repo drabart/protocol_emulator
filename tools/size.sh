@@ -27,7 +27,7 @@ while [ $# -gt 0 ]; do
 done
 
 : "${PDK_ROOT:=$HOME/ttsetup/pdk}"
-: "${PDK:=ihp-sg13cmos5l}"
+: "${PDK:=ihp-sg13g2}"
 export PDK_ROOT PDK
 
 find_stdcell_liberty() {
@@ -114,7 +114,11 @@ import sys, json, yaml
 stat_path, pdk = sys.argv[1:3]
 stat = json.load(open(stat_path))
 mods = stat["modules"]
-name, m = max(mods.items(), key=lambda kv: kv[1].get("num_cells", 0))
+top = yaml.safe_load(open("info.yaml"))["project"]["top_module"]
+key = next((k for k in mods if k.lstrip("\\") == top), None)
+if key is None:
+    key = max(mods, key=lambda k: mods[k].get("num_cells", 0))
+name, m = key, mods[key]
 
 cells = m.get("num_cells", 0)
 area = float(m.get("area") or 0.0)
@@ -146,4 +150,89 @@ for c, n in sorted(by.items(), key=lambda kv: -kv[1])[:8]:
     print(f"  {n:5d}  {c}")
 print()
 print("note: synthesis-only; final P&R area is typically 1.3-1.6x this.")
+PY
+
+# SRAM block lookup: count the configured macros, their shape and LEF size.
+python3 - "$PDK" <<'PY'
+import json
+import os
+import re
+import sys
+import yaml
+
+pdk = sys.argv[1]
+cfg_path = next(
+    (p for p in ("src/config.json", "src/config_merged.json") if os.path.exists(p)),
+    None,
+)
+if cfg_path is None:
+    raise SystemExit(0)
+macros = json.load(open(cfg_path)).get("MACROS") or {}
+if not macros:
+    raise SystemExit(0)
+
+base = os.path.dirname(cfg_path)
+
+
+def resolve(path):
+    if path.startswith("dir::"):
+        return os.path.normpath(os.path.join(base, path[len("dir::"):]))
+    return path
+
+
+def lef_size(paths):
+    for path in paths or []:
+        try:
+            text = open(resolve(path), errors="ignore").read()
+        except OSError:
+            continue
+        match = re.search(r"SIZE\s+([\d.]+)\s+BY\s+([\d.]+)\s*;", text)
+        if match:
+            return float(match.group(1)), float(match.group(2))
+    return None, None
+
+
+info = yaml.safe_load(open("info.yaml"))["project"]
+tiles = info.get("tiles", "8x4")
+bbox = yaml.safe_load(open(f"tt/tech/{pdk}/tile_sizes.yaml"))[tiles]
+x0, y0, x1, y1 = (float(v) for v in bbox.split())
+die = (x1 - x0) * (y1 - y0)
+
+blocks = []
+for cell, macro in macros.items():
+    width, height = lef_size(macro.get("lef"))
+    shape = re.search(r"_(\d+)x(\d+)_", cell)
+    words = int(shape.group(1)) if shape else 0
+    bits = int(shape.group(2)) if shape else 0
+    ports = "2P" if "_2P_" in cell else "1P" if "_1P_" in cell else "?"
+    for instance in (macro.get("instances") or {}):
+        blocks.append((instance, cell, ports, words, bits, width, height))
+
+if not blocks:
+    raise SystemExit(0)
+
+print()
+print(f"SRAM blocks ({len(blocks)}):")
+total_area = 0.0
+total_words = 0
+for instance, cell, ports, words, bits, width, height in blocks:
+    area = (width or 0.0) * (height or 0.0)
+    total_area += area
+    total_words += words
+    dims = f"{width:.2f} x {height:.2f} um" if width and height else "size unknown"
+    shape = f"{words} x {bits}" if words and bits else "? x ?"
+    print(
+        f"  {instance:10s} {cell:38s} {ports}  {shape:10s}"
+        f"  {dims:20s}  {area:10,.0f} um^2"
+    )
+print(
+    f"  {'total':10s} {'':38s}     {total_words:5d} words"
+    f"  {'':20s}  {total_area:10,.0f} um^2"
+)
+if die:
+    print(
+        f"  macro area   : {total_area:,.0f} um^2 "
+        f"({100 * total_area / die:.2f}% of {tiles} tile)"
+    )
+print("  note: sizes from the macro LEF (SIZE); area excludes halo/power.")
 PY

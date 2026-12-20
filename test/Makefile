@@ -10,6 +10,7 @@ PROJECT_SOURCES = project.v register_block.v
 # SRAM behavioural models come from the IHP-Open-PDK git submodule
 MACRO_VERILOG = $(PWD)/../IHP-Open-PDK/ihp-sg13g2/libs.ref/sg13g2_sram/verilog
 SRAM_MODELS = $(MACRO_VERILOG)/RM_IHPSG13_1P_core_behavioral_bm_bist.v \
+              $(MACRO_VERILOG)/RM_IHPSG13_1P_1024x16_c2_bm_bist.v \
               $(MACRO_VERILOG)/RM_IHPSG13_1P_512x16_c2_bm_bist.v
 
 ifneq ($(GATES),yes)

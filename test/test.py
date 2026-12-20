@@ -5,11 +5,10 @@ import cocotb
 from cocotb.clock import Clock
 from cocotb.triggers import ClockCycles
 
-# The design runs a self-checking sweep over the 512x16 SRAM block:
-# write, read and compare every location. One location takes three cycles
-# (WRITE, READ, CHECK).
-SWEEP_CYCLES = 512 * 3
-MARGIN = 64
+# The design sweeps the 1024x16 instruction SRAM (3 cycles/word), the 512x16
+# data SRAM (3 cycles/word), then the 16 x 16 register block (2 cycles/entry).
+SWEEP_CYCLES = 1024 * 3 + 512 * 3 + 16 * 2
+MARGIN = 128
 
 
 async def reset(dut):
@@ -44,10 +43,10 @@ async def test_sram_sweep(dut):
     assert bit(dut.uo_out.value, 3) == 1, "pass not set"
     assert bit(dut.uo_out.value, 0) == 0, "still busy after done"
 
-    # The last read is address 511. The block holds {7'h55, 9'h1ff} = 0xabff,
-    # so the low byte on uio_out is 0xff.
+    # The last read is register 15, which holds {12'hA5C, 4'hF} = 0xa5cf,
+    # so the low byte on uio_out is 0xcf.
     assert int(dut.uio_oe.value) == 0xFF
-    assert int(dut.uio_out.value) == 0xFF, "sram_prog readback low byte"
+    assert int(dut.uio_out.value) == 0xCF, "register readback low byte"
 
     dut._log.info("Restart and run again")
     dut.ui_in.value = 0x02  # restart
