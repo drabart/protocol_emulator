@@ -49,12 +49,12 @@ EV_DONE, status, bytes_done # one terminal event per request
 tags make early NACKs parseable without buffering all read data until the end.
 The RP2350 drains these events over SPI.
 
-`PULL reg` stalls when TX is empty; it does not return a fake value or require a
-polling loop. `PUSH reg` stalls when RX is full. A missing next write byte can
-therefore pause the bus between bytes with SCL held low; the program never
-pauses halfway through a clocked byte. The host may stream a frame, but should
-queue it promptly because some targets impose transaction timeouts. Enqueuing
-the complete request before its first START is the simplest host policy.
+`PULL.BLOCK reg` stalls when TX is empty; `PUSH.BLOCK reg` stalls when RX is
+full. A missing next write byte can therefore pause the bus between bytes with
+SCL held low; the program never pauses halfway through a clocked byte. The host
+may stream a frame, but should queue it promptly because some targets impose
+transaction timeouts. Enqueuing the complete request before its first START is
+the simplest host policy.
 
 Pin inputs have no event queue. They are sampled only when the program executes
 `SAMPLE`, `IN`, a pin-conditioned branch, or a pin wait. The design must use
@@ -68,11 +68,11 @@ These are instruction families, not a final binary encoding:
 
 | Family | Required behavior |
 |---|---|
-| `MOV` / `ALU` | Register/immediate moves; bitwise operations, shifts, increment, decrement. |
+| `MOV` / `ALU` | Register/immediate moves; bitwise operations, shifts, add, subtract, compare, increment, decrement. |
 | `PIN` | Set output latch, set pin direction/output-enable, and sample selected pins. |
 | `SHIFT` | Shift selected pin bits into or out of a register; MSB-first mode is needed. |
 | `WAIT` | Wait a programmable number of engine cycles, or block until a selected pin reaches a level. |
-| `FIFO` | Blocking `PULL` from host TX and `PUSH` to host RX. |
+| `FIFO` | `PULL` from host TX and `PUSH` to host RX, each with blocking and nonblocking modes. |
 | `BRANCH` | Unconditional jump, zero/nonzero or bit-test branch, pin-level branch, and decrement-and-branch. |
 
 The program needs a PC, a small scratch register set, input/output shift
@@ -83,10 +83,37 @@ counter `X` can be a special counter or another scratch register. There is no
 `CALL`, `RET`, stack, general RAM, protocol-specific instruction, or event
 interrupt in this minimum.
 
+That is the I2C program's working set, not a claim that it is enough for every
+program. The UART example needs independent TX and RX countdowns in addition to
+its two shift bytes and state; at 50 MHz / 115200 baud each countdown must
+represent at least 434 cycles (9 bits). Those can be generic counter registers
+or scratch registers operated on by the same ALU. A single shared countdown is
+not enough while both directions are active.
+
 `PINDIRS` below means pin output-enable (`1 = drive`, `0 = input/release`).
 Both I2C pins have their output latches held low. Thus driving a zero means
 enabling the output, and sending/releasing a one means disabling it. The
 program never actively drives either line high.
+
+### FIFO operation semantics
+
+The ISA has one generic FIFO operation family with a mode bit, not separate
+protocol-specific instructions:
+
+- `PULL.BLOCK dst` waits for TX data, then consumes one byte into `dst`.
+- `PUSH.BLOCK src` waits for RX space, then writes one byte.
+- `PULL.TRY dst` consumes one byte only if TX is nonempty.
+- `PUSH.TRY src` writes one byte only if RX has space.
+
+The `TRY` forms always complete in one engine instruction and set the
+`FIFO_OK` condition flag. On failure, they do not consume/write anything, and
+`PULL.TRY` leaves `dst` unchanged. The program branches on `FIFO_OK` before
+using the result. The producer/consumer FIFO operation itself is atomic, so
+there is no separate status-check/pop race. In a compact encoding, `BLOCK` vs
+`TRY` is a mode bit on the existing FIFO opcode family; the flag is consumed by
+the existing conditional branch. I2C uses the blocking forms; asynchronous
+programs can use the `TRY` forms without changing the host SPI interface. For
+brevity, bare `PULL` and `PUSH` in the I2C assembly listing mean `BLOCK`.
 
 Assembler conveniences such as `SEND_BYTE`, `ACK_SLOT`, and `DRAIN` are macros
 expanded inline. They are not machine instructions and need no return address.
@@ -107,9 +134,16 @@ The proposed rules are:
   there are no pointers, heap objects, arrays, or general load/store memory.
 - `if`, `while`, and `continue` lower to branches. Counted loops may lower to a
   decrement-and-branch instruction. Loop bounds are explicit in the program.
-- `tx.pull()` blocks until a host byte exists. `rx.push(value)` blocks until
-  there is RX FIFO space. Blocking is part of their type/semantics, not an
-  implicit scheduler or interrupt.
+- `tx.pull()` / `rx.push(value)` are blocking. `tx.try_pop(into dst)` /
+    `rx.try_push(value)` are nonblocking and return success. They compile to the
+    same FIFO opcode family in `BLOCK` or `TRY` mode; no scheduler or interrupt is
+    implied.
+- `@periodic(cycles)` is a compile-time scheduling annotation for a loop. The
+    compiler cycle-counts each path, pads shorter paths using `WAIT`, and rejects
+    a path whose work exceeds the requested period. It emits ordinary branches
+    and waits; it is not a new hardware opcode or a runtime timer. Blocking FIFO
+    operations are not allowed in such a loop because their data-dependent stall
+    would violate the period.
 - `pin.drive_low()`, `pin.release()`, and `pin.read()` are generic pin
   operations. For an open-drain pin, `release()` switches to input; it never
   drives a logic high.
