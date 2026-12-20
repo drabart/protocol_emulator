@@ -50,6 +50,7 @@ pdks/
 *~
 .vscode/
 .idea/
+*.bkp
 
 # Local scratch
 tmp/
