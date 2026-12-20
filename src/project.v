@@ -16,12 +16,43 @@ module tt_um_drabart_protocol_emulator (
     input  wire       rst_n     // reset_n - low to reset
 );
 
-  // All output pins must be assigned. If not used, assign to 0.
-  assign uo_out  = ui_in + uio_in;  // Example: ou_out is the sum of ui_in and uio_in
-  assign uio_out = 0;
-  assign uio_oe  = 0;
+  reg [3:0] counter_read;
+  reg [3:0] counter_write;
+
+  wire [7:0] register_b_unused;
+
+  register_block #(
+      .WIDTH(8),
+      .SIZE (4)
+  ) registers (
+      .clk              (clk),
+      .rst_n            (rst_n),
+
+      .writeback_enable (1'b1),
+      .writeback_select (counter_write),
+      .writeback_value  (ui_in),
+
+      .register_select_a(counter_read),
+      .register_select_b(4'd0),
+
+      .register_a       (uo_out),
+      .register_b       (register_b_unused)
+  );
+
+  always @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+      counter_read  <= 4'd0;
+      counter_write <= 4'd3;
+    end else begin
+      counter_read  <= counter_read  + 4'd1;
+      counter_write <= counter_write + 4'd1;
+    end
+  end
+
+  assign uio_out = 8'h00;
+  assign uio_oe  = 8'h00;
 
   // List all unused inputs to prevent warnings
-  wire _unused = &{ena, clk, rst_n, 1'b0};
+  wire _unused = &{ena, uio_in, register_b_unused, 1'b0};
 
 endmodule
