@@ -54,3 +54,16 @@ Using Surfer
 ```sh
 surfer tb.fst
 ```
+
+## Unit tests
+
+`register_block/` is a standalone cocotb unit test for `src/register_block.v`,
+separate from the top-level pin test above:
+
+```sh
+source ../tools/env-sim.sh
+make -C register_block -B
+```
+
+The parameters in `register_block/tb.v` (`WIDTH`, `SIZE`) must match the
+constants at the top of `register_block/test_register_block.py`.
