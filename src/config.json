@@ -31,6 +31,62 @@
   "//": "https://tinytapeout.com/faq/#how-can-i-map-an-additional-external-clock-to-one-of-the-gpios",
   "CLOCK_PORT": "clk",
 
+  "//": "SRAM hard macros. The files live in the IHP-Open-PDK git submodule;",
+  "//": "dir:: paths are relative to this file (src/), so ../IHP-Open-PDK is the submodule root.",
+  "//": "The cell name must match the Verilog stub and the instance names in src/project.v.",
+  "//": "Step 1: one instance, sram_prog. Add sram_data (second instance) later.",
+  "MACROS": {
+    "RM_IHPSG13_1P_512x16_c2_bm_bist": {
+      "instances": {
+        "sram_prog": { "location": [100, 100], "orientation": "S" }
+      },
+      "gds": [
+        "dir::../IHP-Open-PDK/ihp-sg13g2/libs.ref/sg13g2_sram/gds/RM_IHPSG13_1P_512x16_c2_bm_bist.gds"
+      ],
+      "lef": [
+        "dir::../IHP-Open-PDK/ihp-sg13g2/libs.ref/sg13g2_sram/lef/RM_IHPSG13_1P_512x16_c2_bm_bist.lef"
+      ],
+      "lib": {
+        "nom_*": [
+          "dir::../IHP-Open-PDK/ihp-sg13g2/libs.ref/sg13g2_sram/lib/RM_IHPSG13_1P_512x16_c2_bm_bist_typ_1p20V_25C.lib"
+        ],
+        "min_*": [
+          "dir::../IHP-Open-PDK/ihp-sg13g2/libs.ref/sg13g2_sram/lib/RM_IHPSG13_1P_512x16_c2_bm_bist_fast_1p32V_m55C.lib"
+        ],
+        "max_*": [
+          "dir::../IHP-Open-PDK/ihp-sg13g2/libs.ref/sg13g2_sram/lib/RM_IHPSG13_1P_512x16_c2_bm_bist_slow_1p08V_125C.lib"
+        ],
+        "*": [
+          "dir::../IHP-Open-PDK/ihp-sg13g2/libs.ref/sg13g2_sram/lib/RM_IHPSG13_1P_512x16_c2_bm_bist_typ_1p20V_25C.lib"
+        ]
+      },
+      "nl": [
+        "dir::./RM_IHPSG13_1P_512x16_c2_bm_bist.v"
+      ],
+      "spice": [
+        "dir::../IHP-Open-PDK/ihp-sg13g2/libs.ref/sg13g2_sram/cdl/RM_IHPSG13_1P_512x16_c2_bm_bist.cdl"
+      ]
+    }
+  },
+  "//": "PDN_MACRO_CONNECTIONS: <instance> <power net> <ground net> <power pin> <ground pin>.",
+  "//": "The macro has VDD! and VDDARRAY! (array supply); tie both to the core VPWR.",
+  "PDN_MACRO_CONNECTIONS": [
+    "sram_prog VPWR VGND VDD! VSS!",
+    "sram_prog VPWR VGND VDDARRAY! VSS!"
+  ],
+
+  "//": "Custom PDN config: SRAM power pins are on Metal4, need Metal4↔TopMetal1 connection",
+  "PDN_CFG": "dir::pdn_cfg.tcl",
+
+  "//": "The SRAM GDS has no PR boundary, so Magic reads the full macro GDS.",
+  "MAGIC_MACRO_STD_CELL_SOURCE": "PDK",
+
+  "//": "The SRAM internals trip Magic DRC; skip it (KLayout DRC is already off).",
+  "ERROR_ON_MAGIC_DRC": false,
+
+  "//": "Blackbox the SRAM during SPICE extraction/LVS; the macros are not LVS clean.",
+  "MAGIC_EXT_ABSTRACT_CELLS": ["RM_IHPSG13_.*"],
+
   "//": "Configuration docs: https://librelane.readthedocs.io/en/latest/reference/configuration.html",
 
   "//": "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",

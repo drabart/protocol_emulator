@@ -5,7 +5,8 @@ if [ "${BASH_SOURCE[0]}" = "$0" ]; then
 fi
 export PATH="$HOME/ttsetup/venv/bin:$HOME/ttsetup/oss-cad-suite/bin:$PATH"
 export PDK_ROOT="${PDK_ROOT:-$HOME/ttsetup/pdk}"
-export PDK="${PDK:-ihp-sg13cmos5l}"
+# Match the working ttihp-sram-test example (its .github uses ihp-sg13g2).
+export PDK="ihp-sg13g2"
 export LIBRELANE_CONTAINER_ENGINE="$(command -v docker)"
 if [ -z "$LIBRELANE_CONTAINER_ENGINE" ]; then
   echo "docker not found in PATH" >&2
