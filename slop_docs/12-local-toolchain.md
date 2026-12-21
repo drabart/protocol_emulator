@@ -34,21 +34,20 @@ datasheet). Agent/research notes live in `slop_docs/`.
 
 ## Local environment
 
-Installed outside the repository:
+Expected outside the repository:
 
-- **OSS CAD Suite**: `~/ttsetup/oss-cad-suite`
+- **OSS CAD Suite**: expected at `/opt/ttsetup/oss-cad-suite`
   - Icarus Verilog, Verilator, Yosys, SymbiYosys, GTKWave, and its own bundled
     Python 3.11 + cocotb 2.1.0.dev.
   - Release: `oss-cad-suite-linux-x64-20261215`.
-- **Python venv**: `~/ttsetup/venv`
+- **Python venv**: expected at `/opt/ttsetup/venv`
   - Python 3.13.
   - Contains tt-support-tools requirements and LibreLane `3.1.0rc1`.
   - Used for `tt_tool.py` and LibreLane, not for Icarus/cocotb.
-- **PDK**: `~/ttsetup/pdk`
+- **PDK**: expected at `/opt/ttsetup/pdk`
   - IHP `ihp-sg13cmos5l`, downloaded by LibreLane/ciel.
-- **Docker**: `/usr/bin/docker`
-  - Required container engine for hardening.
-  - The toolchain uses Docker only; no Podman fallback.
+- **Docker**: required container engine for hardening. The repository does not
+  install or vendor host-level dependencies.
 - **tt-support-tools**: git submodule in `tt/`.
 
 Why two Python environments:
@@ -200,10 +199,8 @@ source tools/env-asic.sh
 This runs LibreLane in a Docker container using the IHP PDK. GDS and netlists
 are written under `runs/wokwi/`.
 
-Note: the 8x4 tile template includes a large filler-cell array. Magic DRC took
-about 24 minutes on this machine for the trivial base design. The complete run
-took about 26.5 minutes and ended with DRC, LVS, and antenna checks passing.
-Final outputs are in:
+Note: the 8x4 tile template includes a large filler-cell array, so hardening
+can take significantly longer than RTL simulation. A successful run produces:
 
 - `runs/wokwi/final/gds/tt_um_drabart_protocol_emulator.gds`
 - `runs/wokwi/final/nl/tt_um_drabart_protocol_emulator.nl.v`
@@ -217,9 +214,8 @@ Current setting: **50 MHz**.
 - `info.yaml clock_hz: 50000000`
 - `src/config.json CLOCK_PERIOD: 20` (20 ns = 50 MHz)
 
-The timing constraint and the metadata now match. The previous hardening run
-also used 20 ns, so it is consistent with the current setting. The clock can be
-raised later if needed.
+The timing constraint and metadata are aligned. The clock can be raised later
+if needed.
 
 50 MHz is convenient because:
 
@@ -292,11 +288,9 @@ Threads and resources:
 Once hardening completes, use the unpowered IHP netlist:
 
 ```sh
-source tools/env-sim.sh
-cd test
-TOP_MODULE=$(cd .. && ../tt/tt_tool.py --pdk "$PDK" --print-top-module)
-cp "../runs/wokwi/final/nl/${TOP_MODULE}.nl.v" gate_level_netlist.v
-make -B GATES=yes
+TOP_MODULE=tt_um_drabart_protocol_emulator  # project.top_module in info.yaml
+cp "runs/wokwi/final/nl/${TOP_MODULE}.nl.v" test/gate_level_netlist.v
+./tools/run-rtl-tests.sh GATES=yes
 ```
 
 The Makefile loads the IHP standard-cell and I/O Verilog models and the
@@ -312,10 +306,10 @@ source tools/env-asic.sh
 
 ## Current status
 
-- RTL test: **passing**.
-- Local hardening: **completed successfully** with DRC/LVS/Antenna passing.
-- Final `runs/wokwi/final/` exists.
-- Clock: 50 MHz (`info.yaml` and `CLOCK_PERIOD: 20` match the completed run).
+- RTL test: **passing** when the simulation toolchain is available.
+- Local hardening: **not verified in the current checkout**.
+- Final `runs/wokwi/final/`: **not present in the current checkout**.
+- Clock: 50 MHz (`info.yaml` and `CLOCK_PERIOD: 20` are aligned).
 - Gate-level simulation: not run yet.
 ### `ModuleNotFoundError: No module named 'git'` from `tt_tool.py`
 
@@ -323,7 +317,7 @@ source tools/env-asic.sh
 
 ```sh
 source tools/env-asic.sh
-which python    # should be ~/ttsetup/venv/bin/python
+which python    # should be /opt/ttsetup/venv/bin/python
 ```
 
 If Docker says permission denied, refresh your group membership in the current shell:
