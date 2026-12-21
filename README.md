@@ -17,9 +17,9 @@ documentation. The real protocol engine architecture is not implemented yet.
 - Top module: `tt_um_drabart_protocol_emulator`.
 - Base design: `uo_out = ui_in + uio_in`, with `uio_in` used as inputs.
 - RTL test passing (`./tools/run-rtl-tests.sh`).
-- Local Docker hardening completed with DRC/LVS/Antenna passing; outputs in
-  `runs/wokwi/final/`.
-- Gate-level test and real protocol engine still to do.
+- Local hardening is not currently part of this checkout; generated `runs/`
+  output is ignored and must be recreated with Docker.
+- Gate-level testing and the real protocol engine are still to do.
 
 ## Repository layout
 

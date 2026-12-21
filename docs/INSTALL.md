@@ -13,7 +13,7 @@ The flow uses four separate pieces:
    and its bundled Python 3.11/cocotb. Used for RTL simulation.
 2. **Python venv** - `tt-support-tools` dependencies and LibreLane. Used for
    `tt_tool.py` and the ASIC hardening flow.
-3. **PDK** - IHP `ihp-sg13cmos5l`, placed in `~/ttsetup/pdk`.
+3. **PDK** - IHP `ihp-sg13cmos5l`, placed in `/opt/ttsetup/pdk`.
 4. **Docker** - the only supported container engine for LibreLane hardening.
 
 Do not mix the OSS CAD Suite Python/cocotb with the venv Python. OSS CAD
@@ -65,17 +65,35 @@ git submodule update --init --recursive
 `tt/` is a git submodule that provides `tt_tool.py` and the IHP DEF templates
 used by hardening. It is not part of the chip design.
 
-## 3. Install OSS CAD Suite
+## 3. Install OSS CAD Suite and add it to PATH
 
-Download a current Linux x64 release and unpack it under `~/ttsetup`:
+Use Bash from the repository root for the remaining steps. For a fresh single-user
+install, create a writable directory under `/opt` once. If you already have a
+toolchain elsewhere, set `TTSETUP` to its absolute path in the shell settings
+below and skip the installation steps for tools you already have.
 
 ```bash
-mkdir -p ~/ttsetup
-cd ~/ttsetup
+sudo install -d -o "$(id -un)" -g "$(id -gn)" /opt/ttsetup
+```
+
+Add these lines once to `~/.bashrc` (or `~/.zshrc` for Zsh) and run them in
+your current shell. Append the suite so its bundled Python stays behind the
+system Python. The repository helpers select the right tools for each flow.
+
+```bash
+export TTSETUP=/opt/ttsetup
+export PATH="$PATH:$TTSETUP/oss-cad-suite/bin"
+```
+
+Keep `$TTSETUP/venv/bin` out of your shell startup file. Install the suite
+and reserve a directory for the PDK as your regular user.
+
+```bash
+mkdir -p "$TTSETUP/pdk"
 curl -L --fail -o oss-cad-suite.tgz \
   https://github.com/YosysHQ/oss-cad-suite-build/releases/download/2026-12-15/oss-cad-suite-linux-x64-20261215.tgz
-tar -xzf oss-cad-suite.tgz
-rm oss-cad-suite.tgz
+tar -xzf oss-cad-suite.tgz -C "$TTSETUP" && rm oss-cad-suite.tgz
+command -v iverilog yosys
 ```
 
 The release date/version should be checked against the latest release if you
@@ -87,8 +105,8 @@ are installing later. The important thing is that `iverilog`, `vvp`,
 Use `uv` to get Python 3.13 and create a seeded venv:
 
 ```bash
-uv venv --python 3.13 --seed ~/ttsetup/venv
-source ~/ttsetup/venv/bin/activate
+uv venv --python 3.13 --seed "$TTSETUP/venv"
+source "$TTSETUP/venv/bin/activate"
 
 pip install --upgrade pip
 pip install -r tt/requirements.txt
@@ -105,6 +123,7 @@ Check:
 ```bash
 python --version
 pip show librelane | sed -n '1,3p'
+deactivate
 ```
 
 ## 5. Configure the environment
@@ -135,10 +154,10 @@ echo "PDK=$PDK PDK_ROOT=$PDK_ROOT"
 echo "engine=$LIBRELANE_CONTAINER_ENGINE"
 ```
 
-The key environment variables are:
+The ASIC helper sets these defaults. An existing `PDK_ROOT` takes precedence.
 
 ```bash
-export PDK_ROOT="$HOME/ttsetup/pdk"
+export PDK_ROOT="$TTSETUP/pdk"
 export PDK="ihp-sg13cmos5l"
 export LIBRELANE_CONTAINER_ENGINE="$(command -v docker)"
 ```
@@ -186,9 +205,8 @@ name `wokwi` is only the legacy Tiny Tapeout run-directory name, not a tool in
 the design.
 
 For the 8x4 tile template, the design contains a large filler-cell array. Magic
-DRC can take tens of minutes for even the trivial base design. On the
-development machine a complete run took about 26.5 minutes, with Magic DRC
-taking about 24 minutes. Final outputs are in `runs/wokwi/final/`.
+DRC can take tens of minutes for even a small design. Final outputs are written
+to `runs/wokwi/final/` after a successful run.
 
 ## 8. Gate-level test
 
@@ -196,11 +214,9 @@ After hardening finishes, locate the top module and copy the IHP unpowered
 netlist:
 
 ```bash
-source tools/env-sim.sh
-cd test
-TOP_MODULE=$(cd .. && ../tt/tt_tool.py --pdk "$PDK" --print-top-module)
-cp "../runs/wokwi/final/nl/${TOP_MODULE}.nl.v" gate_level_netlist.v
-make -B GATES=yes
+TOP_MODULE=tt_um_drabart_protocol_emulator  # project.top_module in info.yaml
+cp "runs/wokwi/final/nl/${TOP_MODULE}.nl.v" test/gate_level_netlist.v
+./tools/run-rtl-tests.sh GATES=yes
 ```
 
 IHP standard cells have no power pins in the model, so use the `nl` netlist, not
@@ -255,7 +271,7 @@ docker info
 Make sure the venv is active and `tt` requirements are installed:
 
 ```bash
-source ~/ttsetup/venv/bin/activate
+source "$TTSETUP/venv/bin/activate"
 python -m pip show librelane
 ```
 
@@ -271,22 +287,13 @@ can take many minutes. Let it run in the background. The KLayout streamout GDS
 is written before the slow Magic DRC step, and the final directory contains the
 finished GDS after completion.
 
-## Final checklist
-
-- [ ] `docker info` succeeds.
-- [ ] `~/ttsetup/oss-cad-suite/bin/iverilog` works.
-- [ ] `~/ttsetup/venv/bin/python` has librelane 3.1.0rc1.
-- [ ] `PDK_ROOT` is set and writable.
-- [ ] `tt-support-tools` exists in `tt/`.
-- [ ] `./tools/run-rtl-tests.sh` passes.
-- [ ] `./tools/run-harden.sh` produces `runs/wokwi/final/` GDS.
 ### `ModuleNotFoundError: No module named 'git'` from `tt_tool.py`
 
 `tools/env-asic.sh` must be **sourced**, not executed. Running `./tools/env-asic.sh` exports variables only in a temporary subprocess, so the shell still uses the wrong Python. Use:
 
 ```sh
 source tools/env-asic.sh
-which python    # should be ~/ttsetup/venv/bin/python
+command -v python    # should be $TTSETUP/venv/bin/python
 ```
 
 If Docker says permission denied, refresh your group membership in the current shell:
@@ -295,3 +302,14 @@ If Docker says permission denied, refresh your group membership in the current s
 newgrp docker
 source tools/env-asic.sh
 ```
+
+## Final checklist
+
+- [ ] `docker info` succeeds.
+- [ ] In a fresh shell, `command -v iverilog` finds an executable.
+- [ ] After `source tools/env-sim.sh`, it finds `$TTSETUP/oss-cad-suite/bin/iverilog`.
+- [ ] `$TTSETUP/venv/bin/python` has librelane 3.1.0rc1.
+- [ ] `PDK_ROOT` is set and writable.
+- [ ] `tt-support-tools` exists in `tt/`.
+- [ ] `./tools/run-rtl-tests.sh` passes.
+- [ ] `./tools/run-harden.sh` produces `runs/wokwi/final/` GDS.
