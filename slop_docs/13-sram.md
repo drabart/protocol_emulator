@@ -58,9 +58,10 @@ settings in `src/config.json` and rerun `./tools/run-harden.sh`.
 
 ### Operation
 
-The macro is synchronous: the address/control inputs are sampled on the rising
-edge and `A_DOUT` is valid after the edge (about 4.3 ns typical, 7.2 ns worst
-case at the slow corner). It is not an asynchronous memory.
+The macro is a 1-cycle synchronous memory: the address/control inputs are
+sampled on the rising edge and `A_DOUT` is valid after that edge (about 4.3 ns
+typical, 7.2 ns worst case at the slow corner). It is not an asynchronous
+memory and does not add an extra wait cycle.
 
 | `MEN` | `REN` | `WEN` | Operation |
 |---|---|---|---|
@@ -170,8 +171,9 @@ the synthesis blackbox stub.
 ## Bring-up self-test
 
 `src/project.v` sweeps the 1024x16 instruction SRAM, the 512x16 data SRAM, and
-the 16 x 16 register block. One SRAM word takes three cycles (WRITE, READ,
-CHECK); one register entry takes two (WRITE, CHECK). A full pass is 4640
+the 16 x 16 register block. One SRAM word takes three self-test cycles (WRITE,
+READ, CHECK); the SRAM read has 1-cycle latency, so CHECK is the following
+cycle. One register entry takes two (WRITE, CHECK). A full pass is 4640
 cycles; the final register read is `0xa5cf` (low byte `0xcf`).
 
 | Pin | Direction | Meaning |
