@@ -58,10 +58,9 @@ settings in `src/config.json` and rerun `./tools/run-harden.sh`.
 
 ### Operation
 
-The macro is a 1-cycle synchronous memory: the address/control inputs are
-sampled on the rising edge and `A_DOUT` is valid after that edge (about 4.3 ns
-typical, 7.2 ns worst case at the slow corner). It is not an asynchronous
-memory and does not add an extra wait cycle.
+The macro is synchronous: the address/control inputs are sampled on the rising
+edge and `A_DOUT` is valid after the edge (about 4.3 ns typical, 7.2 ns worst
+case at the slow corner). It is not an asynchronous memory.
 
 | `MEN` | `REN` | `WEN` | Operation |
 |---|---|---|---|
