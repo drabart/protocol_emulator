@@ -1,5 +1,9 @@
 # 04 - Host SPI Interface (Draft)
 
+For the implemented loader subset, pinout and read-turnaround rule, see
+[the project datasheet](../docs/info.md#loading-a-program). The remaining
+registers and speed targets below are proposals.
+
 This is the proposed fixed interface between the RP2350 and the ASIC. It is not
 final. The goal is a low-pin, simple, reasonably fast link for program loading
 and payload streaming.

@@ -46,4 +46,54 @@ from register 15). Drive `ui_in[1] = 1` to restart the sweep.
 
 ## External hardware
 
-None.
+The RP2350 is the SPI controller. Connect CS_n to `ui[0]`, SCK to `ui[2]`,
+MOSI to `ui[3]`, and MISO to `uo[7]`. MISO is a dedicated output driven low
+when deselected; do not tie it to other peripheral outputs. Leave RESTART
+(`ui[1]`) low during loading. Reset or restart reruns the destructive SRAM
+sweep, so upload only after PASS. There is no CPU start command yet.
+
+## Loading a program
+
+Mode 0, MSB first, eight bits. Hold CS low for the command and all its data;
+raise it between commands. A partial byte is discarded, but completed writes
+survive CS rising. Keep the 50 MHz core clock running. Start bring-up at 1 MHz
+SCK; a silicon maximum has not been characterized.
+
+Command bits are read (7), increment **register** address (6), register (5:0).
+Reads shift out zero during the command. Unknown registers read zero and ignore
+writes. Implemented registers:
+
+| Register | Meaning |
+|---|---|
+| 0x00–02 | Read-only ID/version: 0x50, 0x45, 0x01 |
+| 0x03 | Bit 0: self-test passed and mailbox idle. Bit 1: sticky loader error (write 2 to clear). |
+| 0x10–11 | Low/high bytes of the instruction SRAM **byte** address. |
+| 0x12 | Program data port. Every completed data byte advances the byte address. |
+
+Example MOSI transactions, each under its own CS:
+
+1. Poll `83 00` until MISO returns status 1.
+2. Send `50 00 00` to set the start address to zero.
+3. Send `12 34 12 CD AB` to write instruction words 0x1234 and 0xABCD.
+4. Poll status, rewind with `50 00 00`, and send `92` followed by eight zero
+   bytes. MISO after the command is `00 34 00 12 00 CD 00 AB`: **each**
+   program byte needs a turnaround byte for the core-clocked SRAM read.
+
+Use increment=0 to stream the same data port; its internal pointer advances
+independently. Byte addresses 0–2047 are valid. Overrun does not wrap or
+overwrite address zero. A denied write is dropped, a failed read returns zero,
+and status bit 1 reports the failure. Clear the error and seek explicitly
+before retrying.
+
+Implementation: SCK clocks the shifter and parser. A toggle handshake transfers
+one held address/data request at a time into the core clock domain, and returns
+the result only after the SRAM access. CS reframes the shifter but does not
+cancel a committed request. The SRAM clock is never switched. Before tapeout,
+constrain SCK, its I/O timing and the bundled-data crossing paths, and check
+reset recovery/removal and post-layout timing; RTL simulation is not timing signoff.
+
+For an RP2350 running MicroPython, copy `tools/rp2350_loader.py` to the MCU.
+Configure a `machine.SPI` or `machine.SoftSPI` instance for the wired GPIOs
+(polarity=0, phase=0, 8 bits, MSB first), configure CS as an output initially
+high, then call `load_program(spi, cs, image)`. It checks the ID, uploads the
+raw little-endian instruction bytes, verifies readback, and returns the byte count.

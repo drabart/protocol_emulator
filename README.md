@@ -15,7 +15,9 @@ documentation. The real protocol engine architecture is not implemented yet.
 
 - Tiny Tapeout IHP Verilog template integrated: 8x4 tiles, 50 MHz.
 - Top module: `tt_um_drabart_protocol_emulator`.
-- Base design: `uo_out = ui_in + uio_in`, with `uio_in` used as inputs.
+- The RP2350 can load and verify up to 2 KiB over fixed SPI after the SRAM
+  self-test passes. See [wiring and protocol](docs/info.md#loading-a-program)
+  and the [MicroPython uploader](tools/rp2350_loader.py). The CPU is not yet connected.
 - RTL test passing (`./tools/run-rtl-tests.sh`).
 - Local hardening is not currently part of this checkout; generated `runs/`
   output is ignored and must be recreated with Docker.

@@ -6,7 +6,7 @@ SIM ?= icarus
 FST ?= -fst # Use more efficient FST format
 TOPLEVEL_LANG ?= verilog
 SRC_DIR = $(PWD)/../src
-PROJECT_SOURCES = project.v register_block.v
+PROJECT_SOURCES = project.v register_block.v host_spi_shift.v host_program_loader.v
 # SRAM behavioural models come from the IHP-Open-PDK git submodule
 MACRO_VERILOG = $(PWD)/../IHP-Open-PDK/ihp-sg13g2/libs.ref/sg13g2_sram/verilog
 SRAM_MODELS = $(MACRO_VERILOG)/RM_IHPSG13_1P_core_behavioral_bm_bist.v \

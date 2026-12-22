@@ -16,15 +16,15 @@
  *   3. register_block (16 x 16):           write/read {12'hA5C, index}
  *
  * Control and status:
- *   ui_in[0]   = unused
+ *   ui_in[0]   = host CS_n
  *   ui_in[1]   = 1: restart the sweep (level; hold high to stay in reset)
- *   ui_in[7:2] = unused
+ *   ui_in[2] = host SCK, ui_in[3] = host MOSI
  *
  *   uo_out[0]   = busy
  *   uo_out[1]   = done (all three sweeps finished)
  *   uo_out[2]   = error (latched mismatch)
  *   uo_out[3]   = pass (done && !error)
- *   uo_out[7:4] = progress (instruction address bits [9:6])
+ *   uo_out[6:4] = progress (instruction address bits [8:6]), [7] = host MISO
  *
  *   uio_out[7:0] = last read data, low byte (uio_oe = 8'hFF)
  *
@@ -137,15 +137,27 @@ module tt_um_drabart_protocol_emulator (
     end
   end
 
+  wire loader_grant = done && !error && !restart;
+  wire host_wr, host_rd, host_miso;
+  wire [9:0] host_addr;
+  wire [15:0] host_data, host_mask;
+
+  host_program_loader loader (
+      .clk(clk), .rst_n(rst_n), .grant(loader_grant), .cs_n(ui_in[0] || !ena),
+      .sck(ui_in[2]), .mosi(ui_in[3]), .miso(host_miso),
+      .mem_wr(host_wr), .mem_rd(host_rd), .word_addr(host_addr),
+      .word_data(host_data), .word_mask(host_mask), .read_data(instr_dout)
+  );
+
   RM_IHPSG13_1P_1024x16_c2_bm_bist sram_prog (
       .A_CLK(clk),
       .A_MEN(1'b1),
-      .A_WEN(instr_wen),
-      .A_REN(instr_ren),
-      .A_ADDR(addr[9:0]),
-      .A_DIN(pat_i),
+      .A_WEN(instr_wen || host_wr),
+      .A_REN(instr_ren || host_rd),
+      .A_ADDR(loader_grant ? host_addr : addr[9:0]),
+      .A_DIN(loader_grant ? host_data : pat_i),
       .A_DOUT(instr_dout),
-      .A_BM(16'hFFFF),
+      .A_BM(loader_grant ? host_mask : 16'hffff),
       .A_DLY(1'b1),
       .A_BIST_CLK(1'b0),
       .A_BIST_EN(1'b0),
@@ -206,12 +218,13 @@ module tt_um_drabart_protocol_emulator (
   assign uo_out[1]   = done;
   assign uo_out[2]   = error;
   assign uo_out[3]   = done && !error;      // pass
-  assign uo_out[7:4] = addr[9:6];
+  assign uo_out[6:4] = addr[8:6];
+  assign uo_out[7] = host_miso;
 
   assign uio_out = shown[7:0];
   assign uio_oe  = 8'hFF;
 
   // Unused inputs/outputs (kept so lint does not warn about them)
-  wire _unused = &{ena, ui_in[0], uio_in, reg_b, 1'b0};
+  wire _unused = &{ui_in[7:4], uio_in, reg_b, 1'b0};
 
 endmodule

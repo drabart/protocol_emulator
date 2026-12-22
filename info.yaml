@@ -21,15 +21,17 @@ project:
     - "RM_IHPSG13_1P_1024x16_c2_bm_bist.v"
     - "RM_IHPSG13_1P_512x16_c2_bm_bist.v"
     - "register_block.v"
+    - "host_spi_shift.v"
+    - "host_program_loader.v"
 
 # The pinout of your project. Leave unused pins blank. DO NOT delete or add any pins.
 # This section is for the datasheet/website. Use descriptive names (e.g., RX, TX, MOSI, SCL, SEG_A, etc.).
 pinout:
   # Inputs
-  ui[0]: ""
+  ui[0]: "SPI_CS_n"
   ui[1]: "RESTART"
-  ui[2]: ""
-  ui[3]: ""
+  ui[2]: "SPI_SCK"
+  ui[3]: "SPI_MOSI"
   ui[4]: ""
   ui[5]: ""
   ui[6]: ""
@@ -43,7 +45,7 @@ pinout:
   uo[4]: "ADDR6"
   uo[5]: "ADDR7"
   uo[6]: "ADDR8"
-  uo[7]: "ADDR9"
+  uo[7]: "SPI_MISO"
 
   # Bidirectional pins (outputs: SRAM read data, low byte)
   uio[0]: "DOUT0"
