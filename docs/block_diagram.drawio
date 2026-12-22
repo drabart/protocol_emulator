@@ -1,6 +1,6 @@
 <mxfile host="Electron">
   <diagram name="Page-1" id="NuYEHZ-h96sADCvKKvtP">
-    <mxGraphModel dx="1083" dy="1869" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="850" pageHeight="1100" math="0" shadow="0">
+    <mxGraphModel dx="2696" dy="2740" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="850" pageHeight="1100" math="0" shadow="0">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
@@ -331,7 +331,7 @@
         <mxCell id="3oKBjyrL-DPmjvWCxSk9-18" parent="3oKBjyrL-DPmjvWCxSk9-4" style="rounded=0;whiteSpace=wrap;html=1;" value="Output FIFO" vertex="1">
           <mxGeometry height="60" width="120" x="62.5" y="230" as="geometry" />
         </mxCell>
-        <mxCell id="3oKBjyrL-DPmjvWCxSk9-19" parent="3oKBjyrL-DPmjvWCxSk9-4" style="rounded=1;whiteSpace=wrap;html=1;" value="Clock divider" vertex="1">
+        <mxCell id="3oKBjyrL-DPmjvWCxSk9-19" parent="3oKBjyrL-DPmjvWCxSk9-4" style="rounded=1;whiteSpace=wrap;html=1;" value="Clock dividers&lt;br&gt;(a few)" vertex="1">
           <mxGeometry height="60" width="120" x="57.5" y="50" as="geometry" />
         </mxCell>
         <mxCell id="3oKBjyrL-DPmjvWCxSk9-12" edge="1" parent="3oKBjyrL-DPmjvWCxSk9-21" style="shape=flexArrow;endArrow=classic;html=1;rounded=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="3oKBjyrL-DPmjvWCxSk9-17" value="">

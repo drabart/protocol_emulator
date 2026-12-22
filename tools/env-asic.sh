@@ -3,10 +3,11 @@ if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   echo "Source this file: source tools/env-asic.sh" >&2
   exit 1
 fi
+
 export TTSETUP="${TTSETUP:-/opt/ttsetup}"
 export PATH="$TTSETUP/venv/bin:$TTSETUP/oss-cad-suite/bin:$PATH"
 export PDK_ROOT="${PDK_ROOT:-$TTSETUP/pdk}"
-export PDK="${PDK:-ihp-sg13cmos5l}"
+export PDK="ihp-sg13g2"
 export LIBRELANE_CONTAINER_ENGINE="$(command -v docker)"
 if [ -z "$LIBRELANE_CONTAINER_ENGINE" ]; then
   echo "docker not found in PATH" >&2
