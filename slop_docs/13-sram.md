@@ -170,8 +170,9 @@ the synthesis blackbox stub.
 ## Bring-up self-test
 
 `src/project.v` sweeps the 1024x16 instruction SRAM, the 512x16 data SRAM, and
-the 16 x 16 register block. One SRAM word takes three cycles (WRITE, READ,
-CHECK); one register entry takes two (WRITE, CHECK). A full pass is 4640
+the 16 x 16 register block. One SRAM word takes three self-test cycles (WRITE,
+READ, CHECK); the SRAM read has 1-cycle latency, so CHECK is the following
+cycle. One register entry takes two (WRITE, CHECK). A full pass is 4640
 cycles; the final register read is `0xa5cf` (low byte `0xcf`).
 
 | Pin | Direction | Meaning |
