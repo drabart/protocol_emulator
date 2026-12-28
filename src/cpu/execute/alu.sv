@@ -1,55 +1,87 @@
-module alu #(
-    parameter WIDTH = 16,
-) (
-    input rst_n;
+/*
+ * PE16 ALU.
+ *
+ * Purely combinational.  The flag register lives in the CPU top and only
+ * updates when the decoded instruction says so; this module simply computes
+ * the flags for the selected operation (C and V are forced to zero for the
+ * logical operations, as required by the ISA).
+ */
 
-    input [3:0] alu_select,
-    input [WIDTH-1:0] in_value_1,
-    input [WIDTH-1:0] in_value_2,
+module alu (
+  input  pe16_pkg::alu_op_t op,
+  input  pe16_pkg::word_t   a,
+  input  pe16_pkg::word_t   b,
 
-    output [WIDHT-1:0] out_value,
-    output flag_zero, // Z
-    output flag_msb, // N
-    output flag_carry, // C
-    output flag_overflow // V
+  output pe16_pkg::word_t   result,
+  output pe16_pkg::flags_t  flags
 );
-    enum logic[3:0] e_alu_select {
-        ADD, SUB, AND, OR, XOR, MOV, CMP
-    };
 
-    always @(*) begin
-        if (!rst_n) begin
-            flag_zero = flag_msb = flag_carry = flag_overflow = 0;
-            out_value = 0;
-        end
-        else begin
-            flag_carry = flag_overflow = 0;
-            case (alu_select)
-            ADD: begin
-                out_value = in_value_1 + in_value_2;
-                flag_overflow = in_value_1[WIDHT-1] & in_value_2[WIDHT-1];
-                flag_carry = in_value_1[WIDHT-1] & in_value_2[WIDHT-1];
-            end
-            SUB: begin
-                out_value = in_value_1 - in_value_2;
-                flag_carry = in_value_1 >= in_value_2;
-                // TODO
-            end
-            AND: out_value = in_value_1 & in_value_2;
-            OR: out_value = in_value_1 | in_value_2;
-            XOR: out_value = in_value_1 ^ in_value_2;
-            MOV: out_value = in_value_2;
-            CMP: begin
-                flag_carry = in_value_1 >= in_value_2;
-                // TODO
-            end
+  localparam int unsigned W = pe16_pkg::XLEN;
 
-            default: out_value = WIDTH'd0;
-            endcase
-            
-            flag_zero = out_value == 0;
-            flag_msb = out_value[WIDHT-1];
-        end
-    end
+  logic [W:0] sum;
+  logic [W:0] diff;
+
+  always_comb begin
+    sum    = {1'b0, a} + {1'b0, b};
+    diff   = {1'b0, a} - {1'b0, b};
+    result = '0;
+    flags  = '0;
+
+    case (op)
+      pe16_pkg::ALU_ADD: begin
+        result = sum[W-1:0];
+        flags.z = (result == '0);
+        flags.n = result[W-1];
+        flags.c = sum[W];
+        flags.v = (a[W-1] == b[W-1]) &&
+                  (result[W-1] != a[W-1]);
+      end
+
+      pe16_pkg::ALU_SUB: begin
+        result = diff[W-1:0];
+        flags.z = (result == '0);
+        flags.n = result[W-1];
+        flags.c = ~diff[W];  // no borrow: C = 1 when a >= b
+        flags.v = (a[W-1] != b[W-1]) &&
+                  (result[W-1] != a[W-1]);
+      end
+
+      pe16_pkg::ALU_AND: begin
+        result = a & b;
+        flags.z = (result == '0);
+        flags.n = result[W-1];
+      end
+
+      pe16_pkg::ALU_OR: begin
+        result = a | b;
+        flags.z = (result == '0);
+        flags.n = result[W-1];
+      end
+
+      pe16_pkg::ALU_XOR: begin
+        result = a ^ b;
+        flags.z = (result == '0);
+        flags.n = result[W-1];
+      end
+
+      pe16_pkg::ALU_MOV: begin
+        result = b;
+        // MOV does not update flags; flags_write is low in decode.
+      end
+
+      pe16_pkg::ALU_CMP: begin
+        result = diff[W-1:0];
+        flags.z = (result == '0);
+        flags.n = result[W-1];
+        flags.c = ~diff[W];
+        flags.v = (a[W-1] != b[W-1]) &&
+                  (result[W-1] != a[W-1]);
+      end
+
+      default: begin
+        result = '0;
+      end
+    endcase
+  end
 
 endmodule

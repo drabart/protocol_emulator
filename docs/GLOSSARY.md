@@ -12,8 +12,8 @@ Short IC and Tiny Tapeout terms for the team. CS-friendly, no analog/IC backgrou
 | **Synthesis** | Translating RTL into a gate-level netlist made of standard cells. Done by Yosys here. |
 | **Netlist** | A list of connected cells/gates. `nl` = unpowered, `pnl` = with power pins. |
 | **Standard cell** | A pre-designed logic gate or flip-flop from the PDK library. |
-| **PDK** | Process Design Kit. The foundry's cell library, rules, models, and tech files. Here: IHP SG13CMOS5L. |
-| **Process node** | Manufacturing technology generation. Here: IHP 130 nm CMOS5L. |
+| **PDK** | Process Design Kit. The foundry's cell library, rules, models, and tech files. Here: IHP SG13CMOS5L (TT IHP 27a). |
+| **Process node** | Manufacturing technology generation. Here: IHP 130 nm SG13CMOS5L (CMOS-only; SRAM macros symlinked from SG13G2). |
 | **Foundry** | The factory that manufactures the chip. |
 | **Tapeout** | Sending the final layout to the foundry for fabrication. |
 | **Shuttle** | A shared multi-project wafer run where many designs are fabricated together. |

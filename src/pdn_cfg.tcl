@@ -1,12 +1,15 @@
-# Custom PDN configuration for SRAM macro integration
+# Custom PDN configuration for the IHP SG13CMOS5L SRAM macros.
 #
-# The SRAM macro (RM_IHPSG13_1P_512x16_c2_bm_bist) has power pins
-# (VDD!, VDDARRAY!, VSS!) on Metal4. The default macro PDN grid tries
-# to connect TopMetal1↔TopMetal2, which fails when PDN_MULTILAYER=0
-# (no TopMetal2 stripes). This custom config connects Metal4↔TopMetal1
-# for the macro grid instead.
+# SG13CMOS5L has M1-M4 + TopMetal1 (no Metal5, no TopMetal2).  The PDK
+# default vertical PDN layer is Metal4 and the horizontal layer is TopMetal1.
+# The SRAM macro power pins (VDD!, VDDARRAY!, VSS!) are on Metal4, so the
+# macro grid cannot connect Metal4 to Metal4.  This config adds TopMetal1
+# horizontal stripes as the macro landing layer and connects the macro's
+# Metal4 pins to them.
 #
-# Based on librelane's default pdn_cfg.tcl.
+# The SRAM GDS/LEF/lib files are the SG13G2 macros; the SG13CMOS5L PDK exposes
+# them through the sg13cmos5l_sram symlink.  They are placed on the CMOS5L
+# metal stack, hence the explicit TopMetal1 landing layer.
 
 source $::env(SCRIPTS_DIR)/openroad/common/set_global_connections.tcl
 set_global_connections
@@ -39,12 +42,13 @@ foreach vdd $::env(VDD_NETS) gnd $::env(GND_NETS) {
 set_voltage_domain -name CORE -power $::env(VDD_NET) -ground $::env(GND_NET) \
     -secondary_power $secondary
 
-# Stdcell grid: single-layer (TopMetal1 vertical stripes only)
+# Standard-cell grid: Metal4 vertical stripes plus TopMetal1 horizontal
+# stripes.  The horizontal layer is the landing layer for the SRAM macro pins.
 define_pdn_grid \
     -name stdcell_grid \
     -starts_with POWER \
     -voltage_domain CORE \
-    -pins $::env(PDN_VERTICAL_LAYER)
+    -pins "$::env(PDN_VERTICAL_LAYER) $::env(PDN_HORIZONTAL_LAYER)"
 
 add_pdn_stripe \
     -grid stdcell_grid \
@@ -55,7 +59,16 @@ add_pdn_stripe \
     -spacing $::env(PDN_VSPACING) \
     -starts_with POWER -extend_to_core_ring
 
-# Standard cell rails on Metal1
+add_pdn_stripe \
+    -grid stdcell_grid \
+    -layer $::env(PDN_HORIZONTAL_LAYER) \
+    -width $::env(PDN_HWIDTH) \
+    -pitch $::env(PDN_HPITCH) \
+    -offset $::env(PDN_HOFFSET) \
+    -spacing $::env(PDN_HSPACING) \
+    -starts_with POWER -extend_to_core_ring
+
+# Standard-cell rails on Metal1, tied to the Metal4 vertical stripes.
 if { $::env(PDN_ENABLE_RAILS) == 1 } {
     add_pdn_stripe \
         -grid stdcell_grid \
@@ -68,7 +81,11 @@ if { $::env(PDN_ENABLE_RAILS) == 1 } {
         -layers "$::env(PDN_RAIL_LAYER) $::env(PDN_VERTICAL_LAYER)"
 }
 
-# SRAM macro grid: connect Metal4 (macro power pins) to TopMetal1 (PDN stripes)
+add_pdn_connect \
+    -grid stdcell_grid \
+    -layers "$::env(PDN_VERTICAL_LAYER) $::env(PDN_HORIZONTAL_LAYER)"
+
+# SRAM macro grid: the macro pins are Metal4; land them on TopMetal1.
 define_pdn_grid \
     -macro \
     -default \
@@ -78,4 +95,4 @@ define_pdn_grid \
 
 add_pdn_connect \
     -grid macro \
-    -layers "Metal4 $::env(PDN_VERTICAL_LAYER)"
+    -layers "Metal4 $::env(PDN_HORIZONTAL_LAYER)"

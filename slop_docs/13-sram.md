@@ -1,6 +1,7 @@
 # SRAM blocks
 
-The bring-up design carries two IHP SG13G2 **single-port** SRAM hard macros:
+The design carries two IHP SG13G2 **single-port** SRAM hard macros, exposed in
+the SG13CMOS5L PDK through the `sg13cmos5l_sram` symlink:
 
 | Instance | Role | Size | Macro |
 |---|---|---|---|
@@ -16,10 +17,10 @@ data are separate address spaces (Harvard).
 There is no automatic discovery of the macro directory. Four pieces make the
 link:
 
-1. **Verilog stub** - `src/RM_IHPSG13_1P_1024x16_c2_bm_bist.v` and
-   `src/RM_IHPSG13_1P_512x16_c2_bm_bist.v` are empty modules with the macro
-   port lists. They are listed in `info.yaml` `source_files`, so synthesis
-   sees blackbox cells.
+1. **Verilog stub** - `src/cpu/decode/RM_IHPSG13_1P_1024x16_c2_bm_bist.v`
+   and `src/cpu/memory_access/RM_IHPSG13_1P_512x16_c2_bm_bist.v` are empty
+   modules with the macro port lists. They are listed in `info.yaml`
+   `source_files`, so synthesis sees blackbox cells.
 2. **`MACROS` in `src/config.json`** - names the macro cell and points at the
    physical/timing views in the `IHP-Open-PDK` git submodule:
    - `gds` - the hard macro layout, merged into the final GDS
@@ -36,13 +37,11 @@ link:
    `<instance> <power net> <ground net> <power pin> <ground pin>`; one line
    per supply pin per instance. The TT default `PDN_MULTILAYER=0` lives in
    the protected config section and is left untouched. `src/pdn_cfg.tcl`
-   (set as `PDN_CFG`) is the same custom PDN as the working `ttihp-sram-test`
-   example: it builds a single-layer standard-cell grid on
-   `PDN_VERTICAL_LAYER` and connects the macro's Metal4 pins to that layer.
-   This works on `ihp-sg13g2`, where `PDN_VERTICAL_LAYER` is `TopMetal1`.
-   (On `ihp-sg13cmos5l` the vertical layer is Metal4, so the same rule would
-   be Metal4 to Metal4 and fail with PDN-0003; that PDK needs a different
-   custom PDN, not a `PDN_MULTILAYER` change.)
+   (set as `PDN_CFG`) is written for `ihp-sg13cmos5l`: the standard-cell grid
+   uses Metal4 vertical stripes, and a TopMetal1 horizontal landing layer is
+   added for the macro's Metal4 power pins. The macro grid connects `Metal4`
+   to `TopMetal1`. A same-layer Metal4-to-Metal4 connection would fail with
+   PDN-0003.
 4. **Magic / LVS settings** - `MAGIC_MACRO_STD_CELL_SOURCE: "PDK"` makes Magic
    read the full macro GDS (it has no PR boundary),
    `ERROR_ON_MAGIC_DRC: false` skips Magic DRC on the macro internals, and
@@ -83,12 +82,13 @@ rest of the cycle. At 100 MHz it would not close.
 The current design already has `sram_data`; these steps add another 512x16
 for a third buffer:
 
-1. Instantiate the stub again in `src/project.v` with a new instance name and
-   connect all ports. Use its outputs, or synthesis may remove it.
+1. Instantiate the stub again in the wrapper that should own it (for example
+   `src/cpu/memory_access/data_memory.sv`) with a new instance name and connect
+   all ports. Use its outputs, or synthesis may remove it.
 2. Add the instance under `MACROS.RM_IHPSG13_1P_512x16_c2_bm_bist.instances`
-   in `src/config.json`:
+   in `src/config.json` using its flattened hierarchical name:
    ```json
-   "sram_extra": { "location": [800, 100], "orientation": "N" }
+   "u_cpu.u_memory_access.u_dmem.sram_extra": { "location": [800, 100], "orientation": "N" }
    ```
    The 512x16 cell is 236.80 um wide x 191.34 um tall at `N`; keep instances
    from overlapping each other and the pad ring. The 8x4 die is
@@ -158,35 +158,24 @@ The hard macro has no RTL body. The testbench uses the PDK behavioural models
 from the submodule:
 
 ```
-IHP-Open-PDK/ihp-sg13g2/libs.ref/sg13g2_sram/verilog/
+IHP-Open-PDK/ihp-sg13cmos5l/libs.ref/sg13cmos5l_sram/verilog/
   RM_IHPSG13_1P_core_behavioral_bm_bist.v
   RM_IHPSG13_1P_512x16_c2_bm_bist.v
 ```
 
 `test/Makefile` compiles them with `-DFUNCTIONAL` for RTL and gate-level runs
-(the same as the SRAM test project). Do not compile `src/RM_...v`: it is only
-the synthesis blackbox stub.
+(the same as the SRAM test project). Do not compile the stubs in
+`src/cpu/decode/` or `src/cpu/memory_access/`: they are only synthesis
+blackboxes.
 
-## Bring-up self-test
+## CPU integration
 
-`src/project.v` sweeps the 1024x16 instruction SRAM, the 512x16 data SRAM, and
-the 16 x 16 register block. One SRAM word takes three self-test cycles (WRITE,
-READ, CHECK); the SRAM read has 1-cycle latency, so CHECK is the following
-cycle. One register entry takes two (WRITE, CHECK). A full pass is 4640
-cycles; the final register read is `0xa5cf` (low byte `0xcf`).
+`src/project.v` instantiates the PE16 CPU. The instruction and data SRAM macros
+live in the `instruction_memory` and `data_memory` wrappers. The host loads a
+program through a byte-wide parallel loader (`ui_in` data, `uio_in` strobes) and
+releases `LOAD_MODE`; status and register debug appear on `uo_out`/`uio_out`.
+See `docs/info.md` for the pin protocol and `src/project.v` for the loader
+latches.
 
-| Pin | Direction | Meaning |
-|---|---|---|
-| `ui_in[0]` | in | unused |
-| `ui_in[1]` | in | restart the sweep (level) |
-| `uo_out[0]` | out | busy |
-| `uo_out[1]` | out | done |
-| `uo_out[2]` | out | error (latched mismatch) |
-| `uo_out[3]` | out | pass (`done && !error`) |
-| `uo_out[7:4]` | out | instruction address `[9:6]` |
-| `uio_out[7:0]` | out | last read data, low byte (`uio_oe = 0xFF`) |
-
-The self-test is a bring-up harness, not the CPU interface. When the CPU is
-added, remove the sweep logic and wire the memories to the fetch and
-load/store paths. The instruction block is 1024 words = 10-bit addresses; the
-data block is 512 words = 9-bit addresses.
+The instruction block is 1024 words = 10-bit addresses; the data block is
+512 words = 9-bit addresses.

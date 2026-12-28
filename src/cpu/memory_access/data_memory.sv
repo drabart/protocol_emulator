@@ -1,41 +1,42 @@
-module data_memory #(
-    parameter ADDR_W = 9,
-    parameter DATA_W = 16,
-) (
-    input clk,
-    input rst_n,
-    
-    input read_enable,
-    input write_enable,
-    input [ADDR_W-1:0] address,
-    input [DATA_W-1:0] value_in,
+/*
+ * Data memory: 512 x 16 single-port SRAM (1 KiB).
+ *
+ * CPU byte addresses are mapped onto it as:
+ *   word address = address[9:1]
+ *   byte lane    = address[0]
+ * The byte lane is carried by the write bit mask (A_BM) and is selected on
+ * read by the memory_access module.
+ */
 
-    output [DATA_W-1:0] value_out,
+module data_memory (
+  input  logic              clk,
+  input  pe16_pkg::dmem_req_t req,
+  output pe16_pkg::word_t     rdata
 );
-    always_comb begin
-        assert (!(read_enable && write_enable))
-        else $error("read_enable and write_enable cannot both be 1");
-    end
- 
-    RM_IHPSG13_1P_512x16_c2_bm_bist sram_data (
-      .A_CLK(clk),
-      .A_MEN(1'b1),
-      .A_WEN(mem_wen),
-      .A_REN(mem_ren),
-      .A_ADDR(mem_addr),
-      .A_DIN(mem_din),
-      .A_DOUT(value_out),
-      .A_BM(DATA_W'hFFFF),
-      .A_DLY(1'b1),
 
-      .A_BIST_CLK(1'b0),
-      .A_BIST_EN(1'b0),
-      .A_BIST_MEN(1'b0),
-      .A_BIST_WEN(1'b0),
-      .A_BIST_REN(1'b0),
-      .A_BIST_ADDR(ADDR_W'h0),
-      .A_BIST_DIN(DATA_W'h0),
-      .A_BIST_BM(DATA_W'h0)
-    );
+  pe16_pkg::word_t sram_dout;
+
+  assign rdata = sram_dout;
+
+  RM_IHPSG13_1P_512x16_c2_bm_bist sram_data (
+    .A_CLK      (clk),
+    .A_MEN      (req.en),
+    .A_WEN      (req.we),
+    .A_REN      (req.re),
+    .A_ADDR     (req.addr),
+    .A_DIN      (req.wdata),
+    .A_DOUT     (sram_dout),
+    .A_BM       (req.bm),
+    .A_DLY      (1'b1),
+
+    .A_BIST_CLK (1'b0),
+    .A_BIST_EN  (1'b0),
+    .A_BIST_MEN (1'b0),
+    .A_BIST_WEN (1'b0),
+    .A_BIST_REN (1'b0),
+    .A_BIST_ADDR('0),
+    .A_BIST_DIN ('0),
+    .A_BIST_BM  ('0)
+  );
 
 endmodule

@@ -1,73 +1,206 @@
+/*
+ * Decode stage: instruction decoder and 16 x 16 register file.
+ *
+ * The register file is combinational on both read ports and is written on the
+ * rising edge.  Write address and write data come from the control/datapath so
+ * that loads, ALU results and CALL links can share the same port.
+ */
+
 module decode #(
-    parameter WIDHT = 16,
+  parameter int unsigned REG_AW = 4
 ) (
-    input rst_n,
-    input [WIDHT-1:0] instruction,
+  input  logic              clk,
+  input  logic              rst_n,
 
-    // ALU
-    output wire[3:0] opcode;
-    output wire[3:0] ra;
-    output wire[3:0] rb;
-    output wire[3:0] funct;
-    // ALU imm    
-    output wire[7:0] imm8;
-    // memory
-    output wire[3:0] rt;
-    output wire[3:0] base
-    output wire[3:0] off4;
-    // branch
-    output wire[3:0] cond;
-    output wire[7:0] off8;
-    // jump
-    output wire[11:0] addr12;
-    // control
-    output wire[3:0] subop;
-    output wire[3:0] arg;
-    output wire[3:0] imm4;
+  input  pe16_pkg::word_t   instruction,
 
-    output alu_select_input_1,
-    output alu_select_input_2,
+  input  logic              reg_write,
+  input  logic [REG_AW-1:0] reg_write_addr,
+  input  pe16_pkg::word_t   reg_write_data,
 
-    output pc_sel,
+  input  logic [REG_AW-1:0] dbg_reg_sel,
+  output pe16_pkg::word_t   dbg_reg_val,
+
+  output pe16_pkg::decoded_t decoded,
+  output pe16_pkg::word_t    reg_a,
+  output pe16_pkg::word_t    reg_b
 );
-    enum logic {SEL_PC, SEL_RA} e_alu_input_1;
-    enum logic {SEL_RB, SEL_IMM} e_alu_input_2;
-    enum logic[3:0] {
-        OP_ALU, OP_ADDI, OP_ORI, OP_MOVI, 
-        OP_MOVH, OP_RES1, OP_RES2, OP_RES3,
-        OP_LW, OP_LB, OP_SW, OP_SB,
-        OP_BCC, OP_JMP, OP_CALL, OP_CONT
-    } e_opcode;
 
-    always @(*) begin
-        if (!rst_n) begin
-            opcode = ra = rt = cond = subop = rb = base = arg = funct = off4 = imm4 = 0;
-            imm8 = off8 = 0;
-            addr12 = 0;
+  pe16_pkg::decoded_t dec;
 
-            alu_select_input_1 = 0;
-            alu_select_input_2 = 0;
-            pc_sel = 0;
+  always_comb begin
+    dec = '0;
+    dec.opcode = pe16_pkg::opcode_t'(instruction[15:12]);
+    dec.ra     = instruction[11:8];
+    dec.rb     = instruction[7:4];
+    dec.addr12 = instruction[11:0];
+
+    case (dec.opcode)
+      pe16_pkg::OP_ALU: begin
+        dec.a_sel = pe16_pkg::ALU_A_REG_A;
+        dec.b_sel = pe16_pkg::ALU_B_REG;
+        if (instruction[3:0] <= 4'd6) begin
+          dec.alu_op = pe16_pkg::alu_op_t'(instruction[3:0]);
+          case (instruction[3:0])
+            4'd0, 4'd1, 4'd2, 4'd3, 4'd4: begin
+              dec.reg_write   = 1'b1;
+              dec.flags_write = 1'b1;
+            end
+            4'd5: begin
+              dec.reg_write   = 1'b1;
+              dec.flags_write = 1'b0;
+            end
+            4'd6: begin
+              dec.reg_write   = 1'b0;
+              dec.flags_write = 1'b1;
+            end
+            default: dec.illegal = 1'b1;
+          endcase
+        end else begin
+          dec.illegal = 1'b1;
         end
-        else begin
-            opcode = instruction[15:12];
-            ra = rt = cond = subop = instruction[11:8];
-            rb = base = arg = instruction[7:4];
-            funct = off4 = imm4 = instruction[3:0];
-            imm8 = off8 = instruction[7:0];
-            addr12 = instruction[11:0];
-            
-            case (opcode)
-                OP_JMP: alu_select_input_1 = SEL_PC;
-                default: alu_select_input_1 = SEL_RA;
-            endcase
+      end
 
-            case (opcode)
-                OP_ADDI, OP_ORI, OP_MOVI, OP_MOVH:
-                    alu_select_input_2 = SEL_IMM;
-                default: alu_select_input_2 = SEL_RB;
-            endcase
+      pe16_pkg::OP_ADDI: begin
+        dec.alu_op      = pe16_pkg::ALU_ADD;
+        dec.a_sel       = pe16_pkg::ALU_A_REG_A;
+        dec.b_sel       = pe16_pkg::ALU_B_IMM;
+        dec.imm         = pe16_pkg::sext8(instruction[7:0]);
+        dec.reg_write   = 1'b1;
+        dec.flags_write = 1'b1;
+      end
+
+      pe16_pkg::OP_ORI: begin
+        dec.alu_op      = pe16_pkg::ALU_OR;
+        dec.a_sel       = pe16_pkg::ALU_A_REG_A;
+        dec.b_sel       = pe16_pkg::ALU_B_IMM;
+        dec.imm         = pe16_pkg::zext8(instruction[7:0]);
+        dec.reg_write   = 1'b1;
+        dec.flags_write = 1'b1;
+      end
+
+      pe16_pkg::OP_MOVI: begin
+        dec.alu_op      = pe16_pkg::ALU_MOV;
+        dec.a_sel       = pe16_pkg::ALU_A_REG_A;
+        dec.b_sel       = pe16_pkg::ALU_B_IMM;
+        dec.imm         = pe16_pkg::zext8(instruction[7:0]);
+        dec.reg_write   = 1'b1;
+        dec.flags_write = 1'b0;
+      end
+
+      pe16_pkg::OP_MOVH: begin
+        dec.alu_op      = pe16_pkg::ALU_MOV;
+        dec.a_sel       = pe16_pkg::ALU_A_REG_A;
+        dec.b_sel       = pe16_pkg::ALU_B_IMM;
+        dec.imm         = {instruction[7:0], 8'h00};
+        dec.reg_write   = 1'b1;
+        dec.flags_write = 1'b0;
+      end
+
+      pe16_pkg::OP_LW: begin
+        dec.alu_op    = pe16_pkg::ALU_ADD;
+        dec.a_sel     = pe16_pkg::ALU_A_REG_B;
+        dec.b_sel     = pe16_pkg::ALU_B_IMM;
+        dec.imm       = pe16_pkg::sext4(instruction[3:0]) << 1;
+        dec.mem_size  = pe16_pkg::MEM_WORD;
+        dec.mem_read  = 1'b1;
+        dec.reg_write = 1'b1;
+      end
+
+      pe16_pkg::OP_LB: begin
+        dec.alu_op    = pe16_pkg::ALU_ADD;
+        dec.a_sel     = pe16_pkg::ALU_A_REG_B;
+        dec.b_sel     = pe16_pkg::ALU_B_IMM;
+        dec.imm       = pe16_pkg::sext4(instruction[3:0]);
+        dec.mem_size  = pe16_pkg::MEM_BYTE;
+        dec.mem_read  = 1'b1;
+        dec.reg_write = 1'b1;
+      end
+
+      pe16_pkg::OP_SW: begin
+        dec.alu_op    = pe16_pkg::ALU_ADD;
+        dec.a_sel     = pe16_pkg::ALU_A_REG_B;
+        dec.b_sel     = pe16_pkg::ALU_B_IMM;
+        dec.imm       = pe16_pkg::sext4(instruction[3:0]) << 1;
+        dec.mem_size  = pe16_pkg::MEM_WORD;
+        dec.mem_write = 1'b1;
+      end
+
+      pe16_pkg::OP_SB: begin
+        dec.alu_op    = pe16_pkg::ALU_ADD;
+        dec.a_sel     = pe16_pkg::ALU_A_REG_B;
+        dec.b_sel     = pe16_pkg::ALU_B_IMM;
+        dec.imm       = pe16_pkg::sext4(instruction[3:0]);
+        dec.mem_size  = pe16_pkg::MEM_BYTE;
+        dec.mem_write = 1'b1;
+      end
+
+      pe16_pkg::OP_BCC: begin
+        dec.a_sel = pe16_pkg::ALU_A_PC;
+        dec.b_sel = pe16_pkg::ALU_B_IMM;
+        dec.alu_op = pe16_pkg::ALU_ADD;
+        dec.imm   = pe16_pkg::sext8(instruction[7:0]);
+        if (instruction[11:8] <= 4'd7) begin
+          dec.cond = pe16_pkg::cond_t'(instruction[11:8]);
+        end else begin
+          dec.illegal = 1'b1;
         end
-    end
+      end
+
+      pe16_pkg::OP_JMP: begin
+        // Absolute address, no register write.
+      end
+
+      pe16_pkg::OP_CALL: begin
+        dec.ra        = 4'd14;
+        dec.reg_write = 1'b1;
+      end
+
+      pe16_pkg::OP_CTRL: begin
+        if (instruction[11:8] <= 4'd3) begin
+          dec.sys_op = pe16_pkg::sys_op_t'(instruction[11:8]);
+          case (instruction[11:8])
+            4'd0: begin
+              // JR R[arg]
+              dec.rb = instruction[7:4];
+            end
+            4'd1: begin
+              // RET: decode reads R14 on port A.
+              dec.ra = 4'd14;
+            end
+            4'd2, 4'd3: begin
+              // HALT, NOP
+            end
+            default: dec.illegal = 1'b1;
+          endcase
+        end else begin
+          dec.illegal = 1'b1;
+        end
+      end
+
+      default: begin
+        dec.illegal = 1'b1;
+      end
+    endcase
+  end
+
+  assign decoded = dec;
+
+  register_block #(
+    .WIDTH (pe16_pkg::XLEN),
+    .SIZE  (REG_AW)
+  ) u_regs (
+    .clk              (clk),
+    .rst_n            (rst_n),
+    .writeback_enable (reg_write),
+    .writeback_select (reg_write_addr),
+    .writeback_value  (reg_write_data),
+    .register_select_a(dec.ra),
+    .register_select_b(dec.rb),
+    .register_a       (reg_a),
+    .register_b       (reg_b),
+    .debug_select     (dbg_reg_sel),
+    .debug_value      (dbg_reg_val)
+  );
 
 endmodule

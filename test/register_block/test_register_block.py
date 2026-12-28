@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 #
-# cocotb unit tests for src/register_block.v.
+# cocotb unit tests for src/cpu/decode/register_block.sv.
 #
 # Covered:
 #   - asynchronous reset clears every register
@@ -35,6 +35,7 @@ async def reset_dut(dut):
     dut.writeback_value.value = 0
     dut.register_select_a.value = 0
     dut.register_select_b.value = 0
+    dut.debug_select.value = 0
 
     await ClockCycles(dut.clk, 2)
 
@@ -66,6 +67,7 @@ async def test_async_reset(dut):
     """Reset is asynchronous and clears every register."""
     await start_clock(dut)
 
+    dut.debug_select.value = 0
     dut.rst_n.value = 0
     await ClockCycles(dut.clk, 3)
 

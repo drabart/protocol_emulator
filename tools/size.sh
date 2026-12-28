@@ -26,8 +26,8 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-: "${PDK_ROOT:=$HOME/ttsetup/pdk}"
-: "${PDK:=ihp-sg13g2}"
+: "${PDK_ROOT:=/opt/ttsetup/pdk}"
+: "${PDK:=ihp-sg13cmos5l}"
 export PDK_ROOT PDK
 
 find_stdcell_liberty() {

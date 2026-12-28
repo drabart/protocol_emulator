@@ -6,9 +6,21 @@ SIM ?= icarus
 FST ?= -fst # Use more efficient FST format
 TOPLEVEL_LANG ?= verilog
 SRC_DIR = $(PWD)/../src
-PROJECT_SOURCES = project.v register_block.v
+PROJECT_SOURCES = \
+  cpu/pe16_pkg.sv \
+  cpu/fetch/fetch.sv \
+  cpu/fetch/instruction_memory.sv \
+  cpu/decode/decode.sv \
+  cpu/decode/register_block.sv \
+  cpu/execute/alu.sv \
+  cpu/execute/execute.sv \
+  cpu/memory_access/memory_access.sv \
+  cpu/memory_access/data_memory.sv \
+  cpu/cpu_control.sv \
+  cpu/pe16_cpu.sv \
+  project.v
 # SRAM behavioural models come from the IHP-Open-PDK git submodule
-MACRO_VERILOG = $(PWD)/../IHP-Open-PDK/ihp-sg13g2/libs.ref/sg13g2_sram/verilog
+MACRO_VERILOG = $(PWD)/../IHP-Open-PDK/ihp-sg13cmos5l/libs.ref/sg13cmos5l_sram/verilog
 SRAM_MODELS = $(MACRO_VERILOG)/RM_IHPSG13_1P_core_behavioral_bm_bist.v \
               $(MACRO_VERILOG)/RM_IHPSG13_1P_1024x16_c2_bm_bist.v \
               $(MACRO_VERILOG)/RM_IHPSG13_1P_512x16_c2_bm_bist.v
@@ -29,7 +41,7 @@ COMPILE_ARGS    += -DGL_TEST
 COMPILE_ARGS    += -DFUNCTIONAL
 COMPILE_ARGS    += -DSIM
 # Cell models for the PDK in $(PDK) (ihp-sg13cmos5l or ihp-sg13g2), e.g. sg13cmos5l_stdcell.v
-PDK ?= ihp-sg13g2
+PDK ?= ihp-sg13cmos5l
 PDK_CELL_PREFIX = $(patsubst ihp-%,%,$(PDK))
 PDK_LIBS_REF = $(PDK_ROOT)/$(PDK)/libs.ref
 VERILOG_SOURCES += $(PDK_LIBS_REF)/$(PDK_CELL_PREFIX)_io/verilog/$(PDK_CELL_PREFIX)_io.v

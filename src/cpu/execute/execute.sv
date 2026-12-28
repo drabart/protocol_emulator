@@ -1,53 +1,44 @@
-module execute #(
-    parameter DATA_W = 16
-) (
-    input rst_n,
+/*
+ * Execute stage: operand selection and ALU.
+ *
+ * The ALU is reused for three jobs:
+ *   - normal ALU / immediate operations
+ *   - data-memory effective address (base + scaled offset)
+ *   - branch target (PC+1 + signed offset)
+ * Decode selects the operands through the decoded struct, so there is no
+ * separate address adder.
+ */
 
-    input [DATA_W-1:0] pc_next, 
-    input [DATA_W-1:0] register_a,
-    input [DATA_W-1:0] register_b,
-    input [7:0] imm8,
+module execute (
+  input  pe16_pkg::decoded_t decoded,
+  input  pe16_pkg::word_t    reg_a,
+  input  pe16_pkg::word_t    reg_b,
+  input  pe16_pkg::word_t    pc_plus_1,
 
-    input alu_a_sel,
-    input alu_b_sel,
-
-    input [3:0] alu_op_sel
+  output pe16_pkg::word_t    alu_result,
+  output pe16_pkg::flags_t   alu_flags
 );
-    enum logic {SEL_PC, SEL_RA} e_alu_input_1;
-    enum logic {SEL_RB, SEL_IMM} e_alu_input_2;
-    
-    wire [DATA_W-1:0] imm_extended;
-    wire [DATA_W-1:0] alu_in_1;
-    wire [DATA_W-1:0] alu_in_2;
 
-    always_comb begin
-        if (!rst_n) begin
-            imm_extended = 0;
-            alu_in_1 = 0;
-            alu_in_2 = 0;
-        end
-        else begin 
-            imm_extended = {{8,imm8[7]} imm8[7:0]};
-            
-            case (alu_a_sel)
-                SEL_PC: alu_in_1 = pc_next;
-                SEL_RA: alu_in_1 = register_a;
-            endcase
+  pe16_pkg::word_t alu_a;
+  pe16_pkg::word_t alu_b;
 
-            case (alu_b_sel)
-                SEL_RB: alu_in_1 = register_b;
-                SEL_IMM: alu_in_1 = imm_extended;
-            endcase
-        end
-    end
+  always_comb begin
+    case (decoded.a_sel)
+      pe16_pkg::ALU_A_REG_A: alu_a = reg_a;
+      pe16_pkg::ALU_A_REG_B: alu_a = reg_b;
+      pe16_pkg::ALU_A_PC:    alu_a = pc_plus_1;
+      default:               alu_a = reg_a;
+    endcase
 
-    alu alu1 {
-        .rst_n(rst_n),
-        .alu_select(alu_op_sel),
-        .in_value_1(alu_in_1),
-        .in_value_2(alu_in_2),
+    alu_b = (decoded.b_sel == pe16_pkg::ALU_B_IMM) ? decoded.imm : reg_b;
+  end
 
-        .out_value(alu_out),
-        // TODO flags
-    };
+  alu u_alu (
+    .op     (decoded.alu_op),
+    .a      (alu_a),
+    .b      (alu_b),
+    .result (alu_result),
+    .flags  (alu_flags)
+  );
+
 endmodule
