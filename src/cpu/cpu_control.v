@@ -5,20 +5,26 @@ module #(
     input clk,
 );
     localparam MSB = WIDTH-1;
+
     wire [MSB:0] alu_in_1;
     wire [MSB:0] alu_in_2;
     wire [MSB:0] alu_out;
     wire [3:0] alu_select;
+    wire [MSB:0] instruction;
+    wire pc_next;
 
-    alu alu1 {
-        .rst_n(rst_n),
-        .alu_select(alu_select),
-        .in_value_1(alu_in_1),
-        .in_value_2(alu_in_2),
+    fetch fetch1 {
+        .rst_n,
+        .clk
 
-        .out_value(alu_out),
-        // TODO flags
+        .pc_sel,
+        .pc_target(alu_out),
+
+        .instruction,
+        .pc_next
     };
+
+
 
     
 
