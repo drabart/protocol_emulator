@@ -18,15 +18,14 @@ module fetch #(
 
     logic [ADDR_W-1:0] program_counter;
     logic [ADDR_W-1:0] address_fetch;
-
-    wire [ADDR_W-1] pc_plus_1 = pc + 1'b1;
+    logic [ADDR_W-1:0] pc_plus_1;
 
     RM_IHPSG13_1P_1024x16_c2_bm_bist sram_data (
       .A_CLK(clk),
       .A_MEN(1'b1),
       .A_WEN(mem_wen),
       .A_REN(mem_ren),
-      .A_ADDR(mem_addr),
+      .A_ADDR(address_fetch),
       .A_DIN(mem_din),
       .A_DOUT(value_out),
       .A_BM(DATA_W'hFFFF),
@@ -43,7 +42,16 @@ module fetch #(
     );
 
     always_comb begin : update_pc
-
+        if (!rst_n) begin
+            pc_plus_1 = 0;
+            address_fetch = 0;
+            pc_next = 0;
+        end
+        else begin
+            pc_plus_1 = pc + 1'b1;
+            address_fetch = pc_sel ? pc_target : pc;
+            pc_next = pc;
+        end
     end
 
     always_ff @(posedge clk or negedge rst_n) begin : fetch_instruction
