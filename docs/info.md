@@ -25,8 +25,7 @@ and cannot be optimized away:
 3. Write `{12'hA5C, index}`, read back and compare over the 16 registers.
 
 After the sweeps the result appears on `uo_out`. `uio_out` shows the low byte
-of the last read data. The self-test exists only for bring-up; the CPU will
-take over these ports later.
+of the last read data. The PE16 uses the same instruction SRAM, data SRAM and register file during execution.
 
 Memory sizing options and instructions for adding another block are in
 [SRAM.md](SRAM.md).
@@ -50,7 +49,7 @@ The RP2350 is the SPI controller. Connect CS_n to `ui[0]`, SCK to `ui[2]`,
 MOSI to `ui[3]`, and MISO to `uo[7]`. MISO is a dedicated output driven low
 when deselected; do not tie it to other peripheral outputs. Leave RESTART
 (`ui[1]`) low during loading. Reset or restart reruns the destructive SRAM
-sweep, so upload only after PASS. There is no CPU start command yet.
+sweep, so upload only after PASS. After upload and verification, send `04 01` to start the PE16.
 
 ## Loading a program
 
@@ -65,7 +64,8 @@ writes. Implemented registers:
 | Register | Meaning |
 |---|---|
 | 0x00–02 | Read-only ID/version: 0x50, 0x45, 0x01 |
-| 0x03 | Bit 0: self-test passed and mailbox idle. Bit 1: sticky loader error (write 2 to clear). |
+| 0x03 | Bit 0: self-test passed, CPU stopped via CONTROL and mailbox idle. Bit 1: sticky loader error (write 2 to clear). |
+| 0x04 | CONTROL (write). Bit 0 enables PE16 execution. Reset selects loader mode. |
 | 0x10–11 | Low/high bytes of the instruction SRAM **byte** address. |
 | 0x12 | Program data port. Every completed data byte advances the byte address. |
 
@@ -80,6 +80,7 @@ one transaction, with the command byte first. All bytes are hexadecimal.
 | `0x80`, `0x81`, `0x82` | Read ID byte 0, ID byte 1, or version individually | `80 00` returns `50` after the command byte |
 | `0xC0` | Read both ID bytes and the version in one transaction | `C0 00 00 00` returns `50 45 01` after the command byte |
 | `0x83` | Read loader status | `83 00` |
+| `0x04` | Start or stop PE16 | `04 01` starts at word address zero from loader mode. `04 00` stops and releases SRAM to the loader. |
 | `0x03` | Clear the sticky loader error by writing bit 1 | `03 02` |
 | `0x10`, `0x11` | Write the SRAM byte address low or high byte individually | `10 34` or `11 01` |
 | `0x50` | Write both SRAM address bytes, low byte first | `50 34 01` sets the address to `0x0134` |
@@ -87,6 +88,46 @@ one transaction, with the command byte first. All bytes are hexadecimal.
 | `0xD0` | Read both SRAM address bytes, low byte first | `D0 00 00` |
 | `0x12` | Stream program bytes into instruction SRAM | `12 34 12 CD AB` writes four bytes |
 | `0x92` | Stream program bytes out of instruction SRAM | `92 00 00 00 00` reads two bytes, with one turnaround byte before each |
+
+| Command | Payload FIFO operation | MOSI example |
+|---|---|---|
+| `0x20` | Enqueue bytes in TX for the engine | `20 AA BB` |
+| `0xA1` | Dequeue a byte from RX | `A1 00 00 00` |
+| `0xA2`, `0xA3` | Read TX or RX occupancy in bytes | `A2 00 00 00` |
+| `0x24`, `0x25` | Flush TX or RX independently | `24 01` or `25 01` (any completed data byte triggers the flush) |
+
+Each FIFO read uses three bytes after the command. The first completed byte
+requests the operation, the second allows the core-clock mailbox to return
+the result, and the third shifts the result out on MISO. Repeat the three
+bytes to stream from RX. Raising CS after a completed request leaves that
+dequeue committed. To read both levels in one transaction, send `E2` followed
+by six zeros. The levels arrive on the third and sixth bytes after the command.
+
+TX and RX each default to 128 bytes. The loader parameter `FIFO_DEPTH` supports
+1–255 bytes per queue with the one-byte level registers. Reset empties both.
+A full TX queue drops the incoming write, preserves queued data and sets the
+sticky error bit. An empty RX read returns zero and leaves the level at zero.
+Check RX level to distinguish an empty read from a queued zero byte.
+Use the same clocking guidance as for program uploads and check status bit 1
+for rejected mailbox accesses. The engine ports use ready/valid on the core clock.
+
+### PE16 payload access
+
+After the self-test passes, upload and verify little-endian 16-bit PE16 words
+and send `04 01`. Instruction SRAM belongs to PE16 until the host sends
+`04 00`, including after a HALT instruction. Stop before reloading. Starting
+again resets the PC and flags. Registers, data SRAM and payload queues retain
+their contents across stop/start, so programs must initialize registers they use.
+
+| PE16 byte address | CPU operation | SPI host operation |
+|---|---|---|
+| `0xFF20` | Load one zero-extended TX byte. An empty queue holds the load until data arrives. | Write payload using `20`. |
+| `0xFF22` | Store the low byte to RX. A full queue holds the store until space becomes available. | Read payload using `A1`. |
+
+Both byte and word instructions transfer one FIFO byte at these addresses.
+Data SRAM occupies `0x0000–0x03FF`. The CPU can stop while waiting for a FIFO.
+
+### Program upload example
 
 Example MOSI transactions, each under its own CS:
 

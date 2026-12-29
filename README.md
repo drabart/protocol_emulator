@@ -8,8 +8,7 @@ pin engine: a program reads pins, drives pins, and counts cycles. The protocol
 lives in the program, so the same silicon can speak protocols that did not exist
 when the chip was fabricated.
 
-This repository currently contains the toolchain bring-up design and project
-documentation. The real protocol engine architecture is not implemented yet.
+The RTL integrates the PE16 processor with the SPI program loader and payload FIFOs.
 
 ## Current state
 
@@ -17,11 +16,11 @@ documentation. The real protocol engine architecture is not implemented yet.
 - Top module: `tt_um_drabart_protocol_emulator`.
 - The RP2350 can load and verify up to 2 KiB over fixed SPI after the SRAM
   self-test passes. See [wiring and protocol](docs/info.md#loading-a-program)
-  and the [MicroPython uploader](tools/rp2350_loader.py). The CPU is not yet connected.
+  and the [MicroPython uploader](tools/rp2350_loader.py). An SPI control write starts the PE16.
 - RTL test passing (`./tools/run-rtl-tests.sh`).
 - Local hardening is not currently part of this checkout; generated `runs/`
   output is ignored and must be recreated with Docker.
-- Gate-level testing and the real protocol engine are still to do.
+- Gate-level testing and programmable protocol-pin I/O are still to do.
 
 ## Repository layout
 

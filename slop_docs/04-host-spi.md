@@ -1,6 +1,6 @@
 # 04 - Host SPI Interface (Draft)
 
-For the implemented loader subset, pinout and read-turnaround rule, see
+For the implemented loader and payload FIFO registers, pinout and read timing, see
 [the project datasheet](../docs/info.md#loading-a-program). The remaining
 registers and speed targets below are proposals.
 
@@ -210,7 +210,7 @@ bidirectional pins configured as inputs/outputs.
 - Address width and program memory layout.
 - Whether the host interface is a hard SPI slave or implemented by the
   programmable engine.
-- FIFO depths for TX, RX, and program load.
+- Revisit the default 128-byte TX and RX depths after measuring area and throughput.
 - IRQ polarity and clear semantics.
 - Whether to include a CRC or length field on the SPI link. Not needed for short
   traces, but useful for long cables.

@@ -141,6 +141,10 @@ async def test_host_program_loader(dut):
     await exchange(0x03, [2])
     assert await exchange(0x83, [0]) == [1]
 
+    # Load a PE16 program through the same SPI pins and verify it before RUN.
+    # MOVH R1,FF; ORI R1,20; LB R2,[R1]; ADDI R2,1; SB R2,[R1+2]; JMP 2
+    program = (0x41FF, 0x2120, 0x9210, 0x1201, 0xB212, 0xD002)
+
     class SimCS:
         value = staticmethod(resume(set_cs))
 
@@ -152,3 +156,22 @@ async def test_host_program_loader(dut):
 
     image = bytes((idx * 17 + (idx >> 8)) & 255 for idx in range(2048))
     assert await bridge(load_program)(SimSPI(), SimCS(), image) == len(image)
+
+    code = b"".join(word.to_bytes(2, "little") for word in program)
+    assert await bridge(load_program)(SimSPI(), SimCS(), code) == len(code)
+    await exchange(0x04, [1])
+    await ClockCycles(dut.clk, 16)  # wait on an empty host TX FIFO
+    assert await exchange(0xA3, [0] * 3) == [0, 0, 0]
+
+    payload = list(range(130))
+    await exchange(0x20, payload)
+    await ClockCycles(dut.clk, 16)
+    assert await exchange(0xA3, [0] * 3) == [0, 0, 128]
+    received = await exchange(0xA1, [0] * (3 * len(payload)))
+    assert received[2::3] == [x + 1 for x in payload]
+    assert await exchange(0xE2, [0] * 6) == [0] * 6
+
+    await exchange(0x04, [0])
+    assert await exchange(0x83, [0]) == [1]
+    await seek(0)
+    assert bytes(await read(len(code))) == code
