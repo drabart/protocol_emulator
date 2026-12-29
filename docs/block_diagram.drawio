@@ -37,7 +37,7 @@
             <mxPoint x="-27" y="-8" as="offset" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="3oKBjyrL-DPmjvWCxSk9-45" parent="3oKBjyrL-DPmjvWCxSk9-3" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=15;" value="Instruction memory&lt;br&gt;(16 bit instructions)&lt;br&gt;+&lt;br&gt;Program memory?" vertex="1">
+        <mxCell id="3oKBjyrL-DPmjvWCxSk9-45" parent="3oKBjyrL-DPmjvWCxSk9-3" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=15;" value="Instruction SRAM&lt;br&gt;1024 × 16-bit words&lt;br&gt;2 KiB" vertex="1">
           <mxGeometry height="340" width="130" x="80" y="80" as="geometry" />
         </mxCell>
         <mxCell id="3oKBjyrL-DPmjvWCxSk9-64" edge="1" parent="3oKBjyrL-DPmjvWCxSk9-3" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;entryX=0.75;entryY=1;entryDx=0;entryDy=0;" target="3oKBjyrL-DPmjvWCxSk9-62">
@@ -456,6 +456,106 @@
               <mxPoint x="450.03" y="870" />
             </Array>
           </mxGeometry>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram name="SRAM and CPU access" id="sram-cpu-access">
+    <mxGraphModel page="1" pageScale="1" pageWidth="1200" pageHeight="690" grid="1" gridSize="10">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="asic" parent="1" vertex="1" value="ASIC" style="whiteSpace=wrap;html=1;fontSize=14;swimlane;startSize=32;fontStyle=1;">
+          <mxGeometry x="180" y="40" width="980" height="570" as="geometry" />
+        </mxCell>
+        <mxCell id="host" parent="1" vertex="1" value="RP2350" style="whiteSpace=wrap;html=1;fontSize=14;rounded=1;arcSize=12;">
+          <mxGeometry x="20" y="250" width="130" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="loader" parent="asic" vertex="1" value="&lt;b&gt;SPI program loader&lt;/b&gt;&lt;br&gt;Upload and readback" style="whiteSpace=wrap;html=1;fontSize=14;rounded=1;arcSize=12;">
+          <mxGeometry x="35" y="200" width="170" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="cpu" parent="asic" vertex="1" value="&lt;b&gt;RISC-V core&lt;/b&gt;" style="whiteSpace=wrap;html=1;fontSize=14;rounded=1;arcSize=12;dashed=1;dashPattern=5 4;">
+          <mxGeometry x="440" y="50" width="180" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="fetch" parent="asic" vertex="1" value="Instruction fetch&lt;br&gt;adapter" style="whiteSpace=wrap;html=1;fontSize=14;rounded=1;arcSize=12;dashed=1;dashPattern=5 4;">
+          <mxGeometry x="275" y="130" width="170" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="decode" parent="asic" vertex="1" value="Load/store&lt;br&gt;address decoder" style="whiteSpace=wrap;html=1;fontSize=14;rounded=1;arcSize=12;dashed=1;dashPattern=5 4;">
+          <mxGeometry x="665" y="130" width="170" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="imux" parent="asic" vertex="1" value="Instruction SRAM&lt;br&gt;port selector" style="whiteSpace=wrap;html=1;fontSize=14;rounded=1;arcSize=12;">
+          <mxGeometry x="275" y="265" width="170" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="selftest" parent="asic" vertex="1" value="SRAM self-test" style="whiteSpace=wrap;html=1;fontSize=14;rounded=1;arcSize=12;">
+          <mxGeometry x="470" y="265" width="170" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="dmux" parent="asic" vertex="1" value="Data SRAM&lt;br&gt;port selector" style="whiteSpace=wrap;html=1;fontSize=14;rounded=1;arcSize=12;">
+          <mxGeometry x="665" y="265" width="170" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="gpio" parent="asic" vertex="1" value="Memory-mapped&lt;br&gt;GPIO registers" style="whiteSpace=wrap;html=1;fontSize=14;rounded=1;arcSize=12;dashed=1;dashPattern=5 4;">
+          <mxGeometry x="810" y="205" width="150" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="imem" parent="asic" vertex="1" value="&lt;b&gt;Instruction SRAM&lt;/b&gt;&lt;br&gt;1024 × 16-bit words (2 KiB)&lt;br&gt;Single port" style="whiteSpace=wrap;html=1;fontSize=14;shape=cylinder3;boundedLbl=1;backgroundOutline=1;size=16;">
+          <mxGeometry x="260" y="405" width="200" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="dmem" parent="asic" vertex="1" value="&lt;b&gt;Data SRAM&lt;/b&gt;&lt;br&gt;512 × 16-bit words (1 KiB)&lt;br&gt;Single port" style="whiteSpace=wrap;html=1;fontSize=14;shape=cylinder3;boundedLbl=1;backgroundOutline=1;size=16;">
+          <mxGeometry x="650" y="405" width="200" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="legend" parent="1" vertex="1" value="Solid lines show existing paths. Dashed lines show proposed CPU access." style="whiteSpace=wrap;html=1;fontSize=14;text;strokeColor=none;fillColor=none;align=left;">
+          <mxGeometry x="210" y="625" width="900" height="24" as="geometry" />
+        </mxCell>
+        <mxCell id="ownership" parent="asic" vertex="1" value="Instruction port: self-test → SPI loader → CPU fetch.&lt;br&gt;Data port: self-test → CPU loads and stores." style="whiteSpace=wrap;html=1;fontSize=14;text;strokeColor=none;fillColor=none;align=center;">
+          <mxGeometry x="55" y="505" width="865" height="55" as="geometry" />
+        </mxCell>
+        <mxCell id="spi" parent="1" edge="1" source="host" target="loader" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;exitX=1;exitY=0.5;entryX=0;entryY=0.67;startArrow=block;startFill=1;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="upload" parent="asic" edge="1" source="loader" target="imux" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;exitX=1;exitY=0.75;entryX=0;entryY=0.5;startArrow=block;startFill=1;">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="240" y="245" />
+              <mxPoint x="240" y="295" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="cpu-fetch" parent="asic" edge="1" source="cpu" target="fetch" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;exitX=0;exitY=0.5;entryX=0.5;entryY=0;startArrow=block;startFill=1;dashed=1;dashPattern=5 4;">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="360" y="80" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="cpu-load-store" parent="asic" edge="1" source="cpu" target="decode" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;exitX=1;exitY=0.5;entryX=0.5;entryY=0;startArrow=block;startFill=1;dashed=1;dashPattern=5 4;">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="750" y="80" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="fetch-port" parent="asic" edge="1" source="fetch" target="imux" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;startArrow=block;startFill=1;dashed=1;dashPattern=5 4;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="data-port" parent="asic" edge="1" source="decode" target="dmux" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;startArrow=block;startFill=1;dashed=1;dashPattern=5 4;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="cpu-gpio" parent="asic" edge="1" source="decode" target="gpio" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;exitX=1;exitY=0.5;entryX=0.5;entryY=0;startArrow=block;startFill=1;dashed=1;dashPattern=5 4;">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="885" y="155" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="test-instr" parent="asic" edge="1" source="selftest" target="imux" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;exitX=0;exitY=0.5;entryX=1;entryY=0.5;startArrow=block;startFill=1;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="test-data" parent="asic" edge="1" source="selftest" target="dmux" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;startArrow=block;startFill=1;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="instr-sram" parent="asic" edge="1" source="imux" target="imem" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;startArrow=block;startFill=1;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="data-sram" parent="asic" edge="1" source="dmux" target="dmem" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;startArrow=block;startFill=1;">
+          <mxGeometry relative="1" as="geometry" />
         </mxCell>
       </root>
     </mxGraphModel>
