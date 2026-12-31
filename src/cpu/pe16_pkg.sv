@@ -88,10 +88,10 @@ package pe16_pkg;
 
   // Control-unit state.
   typedef enum logic [1:0] {
-    ST_FETCH = 2'd0,
-    ST_EXEC  = 2'd1,
-    ST_LOAD  = 2'd2,
-    ST_HALT  = 2'd3
+    ST_CPU_INITIAL_FETCH = 2'd0,
+    ST_CPU_RUNNING  = 2'd1,
+    ST_CPU_WAIT_FOR_LOAD  = 2'd2,
+    ST_CPU_HALT  = 2'd3
   } state_t;
 
   // Register-file write-data source.

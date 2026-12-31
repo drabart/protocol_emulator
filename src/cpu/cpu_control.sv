@@ -4,18 +4,18 @@
  * One instruction per cycle, with the instruction SRAM output register acting
  * as the instruction register:
  *
- *   ST_FETCH  startup only: present address 0, then execute the first word
- *   ST_EXEC   decode/execute the word currently on `instruction`; the next
+ *   ST_CPU_INITIAL_FETCH  startup only: present address 0, then execute the first word
+ *   ST_CPU_RUNNING   decode/execute the word currently on `instruction`; the next
  *             fetch address is selected in the same cycle, so ALU, branch,
  *             jump and store instructions retire in one cycle
- *   ST_LOAD   a load blocks the CPU completely for its second cycle: write
+ *   ST_CPU_WAIT_FOR_LOAD   a load blocks the CPU completely for its second cycle: write
  *             the data back and fetch the following instruction
- *   ST_HALT   PC frozen, halted asserted
+ *   ST_CPU_HALT   PC frozen, halted asserted
  *
- * Branches are resolved combinationally in ST_EXEC: there is no prediction and
+ * Branches are resolved combinationally in ST_CPU_RUNNING: there is no prediction and
  * no delay slot.  The address fetched on a taken branch is the target itself.
  *
- * During ST_EXEC, fetch.pc is the address of the instruction on `instruction`,
+ * During ST_CPU_RUNNING, fetch.pc is the address of the instruction on `instruction`,
  * and `pc_plus_1` is its architectural PC+1.
  */
 
@@ -60,7 +60,7 @@ module cpu_control #(
 
   always_ff @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
-      state_q   <= pe16_pkg::ST_FETCH;
+      state_q   <= pe16_pkg::ST_CPU_INITIAL_FETCH;
       halted_q  <= 1'b0;
       illegal_q <= 1'b0;
     end else begin
@@ -88,18 +88,18 @@ module cpu_control #(
     mem_write      = 1'b0;
 
     case (state_q)
-      pe16_pkg::ST_FETCH: begin
+      pe16_pkg::ST_CPU_INITIAL_FETCH: begin
         // Startup fetch of instruction 0.  PC is already reset to 0.
         fetch_req = 1'b1;
         pc_next   = '0;
-        state_d   = pe16_pkg::ST_EXEC;
+        state_d   = pe16_pkg::ST_CPU_RUNNING;
       end
 
-      pe16_pkg::ST_EXEC: begin
+      pe16_pkg::ST_CPU_RUNNING: begin
         if (decoded.illegal) begin
           illegal_d = 1'b1;
           halted_d  = 1'b1;
-          state_d   = pe16_pkg::ST_HALT;
+          state_d   = pe16_pkg::ST_CPU_HALT;
         end else begin
           case (decoded.opcode)
             pe16_pkg::OP_ALU,
@@ -114,7 +114,7 @@ module cpu_control #(
               fetch_req      = 1'b1;
               pc_write       = 1'b1;
               pc_next        = pc_plus_1[ADDR_W-1:0];
-              state_d        = pe16_pkg::ST_EXEC;
+              state_d        = pe16_pkg::ST_CPU_RUNNING;
             end
 
             pe16_pkg::OP_LW,
@@ -122,7 +122,7 @@ module cpu_control #(
               // Issue the data address.  Do not fetch: the whole CPU blocks
               // for the load's second cycle.
               mem_read = 1'b1;
-              state_d  = pe16_pkg::ST_LOAD;
+              state_d  = pe16_pkg::ST_CPU_WAIT_FOR_LOAD;
             end
 
             pe16_pkg::OP_SW,
@@ -131,7 +131,7 @@ module cpu_control #(
               fetch_req = 1'b1;
               pc_write  = 1'b1;
               pc_next   = pc_plus_1[ADDR_W-1:0];
-              state_d   = pe16_pkg::ST_EXEC;
+              state_d   = pe16_pkg::ST_CPU_RUNNING;
             end
 
             pe16_pkg::OP_BCC: begin
@@ -142,14 +142,14 @@ module cpu_control #(
               end else begin
                 pc_next = pc_plus_1[ADDR_W-1:0];
               end
-              state_d = pe16_pkg::ST_EXEC;
+              state_d = pe16_pkg::ST_CPU_RUNNING;
             end
 
             pe16_pkg::OP_JMP: begin
               fetch_req = 1'b1;
               pc_write  = 1'b1;
               pc_next   = decoded.addr12[ADDR_W-1:0];
-              state_d   = pe16_pkg::ST_EXEC;
+              state_d   = pe16_pkg::ST_CPU_RUNNING;
             end
 
             pe16_pkg::OP_CALL: begin
@@ -159,7 +159,7 @@ module cpu_control #(
               reg_write      = 1'b1;
               reg_write_addr = 4'd14;
               reg_write_src  = pe16_pkg::WRITE_PC1;
-              state_d        = pe16_pkg::ST_EXEC;
+              state_d        = pe16_pkg::ST_CPU_RUNNING;
             end
 
             pe16_pkg::OP_CTRL: begin
@@ -168,28 +168,28 @@ module cpu_control #(
                   fetch_req = 1'b1;
                   pc_write  = 1'b1;
                   pc_next   = reg_b[ADDR_W-1:0];
-                  state_d   = pe16_pkg::ST_EXEC;
+                  state_d   = pe16_pkg::ST_CPU_RUNNING;
                 end
                 pe16_pkg::SYS_RET: begin
                   fetch_req = 1'b1;
                   pc_write  = 1'b1;
                   pc_next   = reg_a[ADDR_W-1:0];
-                  state_d   = pe16_pkg::ST_EXEC;
+                  state_d   = pe16_pkg::ST_CPU_RUNNING;
                 end
                 pe16_pkg::SYS_HALT: begin
                   halted_d = 1'b1;
-                  state_d  = pe16_pkg::ST_HALT;
+                  state_d  = pe16_pkg::ST_CPU_HALT;
                 end
                 pe16_pkg::SYS_NOP: begin
                   fetch_req = 1'b1;
                   pc_write  = 1'b1;
                   pc_next   = pc_plus_1[ADDR_W-1:0];
-                  state_d   = pe16_pkg::ST_EXEC;
+                  state_d   = pe16_pkg::ST_CPU_RUNNING;
                 end
                 default: begin
                   illegal_d = 1'b1;
                   halted_d  = 1'b1;
-                  state_d   = pe16_pkg::ST_HALT;
+                  state_d   = pe16_pkg::ST_CPU_HALT;
                 end
               endcase
             end
@@ -197,29 +197,29 @@ module cpu_control #(
             default: begin
               illegal_d = 1'b1;
               halted_d  = 1'b1;
-              state_d   = pe16_pkg::ST_HALT;
+              state_d   = pe16_pkg::ST_CPU_HALT;
             end
           endcase
         end
       end
 
-      pe16_pkg::ST_LOAD: begin
+      pe16_pkg::ST_CPU_WAIT_FOR_LOAD: begin
         reg_write      = 1'b1;
         reg_write_addr = decoded.ra;
         reg_write_src  = pe16_pkg::WRITE_LOAD;
         fetch_req      = 1'b1;
         pc_write       = 1'b1;
         pc_next        = pc_plus_1[ADDR_W-1:0];
-        state_d        = pe16_pkg::ST_EXEC;
+        state_d        = pe16_pkg::ST_CPU_RUNNING;
       end
 
-      pe16_pkg::ST_HALT: begin
+      pe16_pkg::ST_CPU_HALT: begin
         halted_d = 1'b1;
-        state_d  = pe16_pkg::ST_HALT;
+        state_d  = pe16_pkg::ST_CPU_HALT;
       end
 
       default: begin
-        state_d = pe16_pkg::ST_FETCH;
+        state_d = pe16_pkg::ST_CPU_INITIAL_FETCH;
       end
     endcase
   end

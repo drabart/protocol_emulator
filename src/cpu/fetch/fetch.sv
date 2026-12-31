@@ -2,12 +2,12 @@
  * Fetch stage: program counter plus instruction memory.
  *
  * The instruction SRAM lives inside the instruction_memory wrapper.  During
- * ST_EXEC the current instruction is decoded from `instruction`, while
+ * ST_CPU_RUNNING the current instruction is decoded from `instruction`, while
  * `pc_next` is presented to the SRAM; at the edge the next word is fetched and
  * the PC moves to that address.  A load suppresses the fetch for its issue
  * cycle, so the CPU blocks completely for the second load cycle.
  *
- * During ST_EXEC, `pc` is the address of the instruction on `instruction`, and
+ * During ST_CPU_RUNNING, `pc` is the address of the instruction on `instruction`, and
  * `pc_plus_1` is that instruction's architectural PC+1.
  */
 

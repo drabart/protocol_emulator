@@ -95,7 +95,7 @@ async def test_movi_and_halt(dut):
     status = int(dut.uo_out.value)
     assert bit(status, 0) == 1, "halted not set"
     assert bit(status, 1) == 0, "illegal unexpectedly set"
-    assert (status >> 2) & 0x3 == 3, "state is not ST_HALT"
+    assert (status >> 2) & 0x3 == 3, "state is not ST_CPU_HALT"
     assert (status >> 4) & 0xF == 1, "PC is not the HALT address"
 
     assert int(dut.uio_oe.value) == 0xFF, "debug port is not driving"
@@ -115,5 +115,5 @@ async def test_illegal_instruction(dut):
     status = int(dut.uo_out.value)
     assert bit(status, 0) == 1, "halted not set"
     assert bit(status, 1) == 1, "illegal not set"
-    assert (status >> 2) & 0x3 == 3, "state is not ST_HALT"
+    assert (status >> 2) & 0x3 == 3, "state is not ST_CPU_HALT"
     assert (status >> 4) & 0xF == 0, "PC should stay at the illegal word"
