@@ -57,8 +57,8 @@ surfer tb.fst
 
 ## Unit tests
 
-`register_block/` is a standalone cocotb unit test for `src/register_block.v`,
-separate from the top-level pin test above:
+`register_block/` is a standalone cocotb unit test for
+`src/cpu/decode/register_block.sv`, separate from the top-level pin test above:
 
 ```sh
 source ../tools/env-sim.sh
@@ -67,3 +67,19 @@ make -C register_block -B
 
 The parameters in `register_block/tb.v` (`WIDTH`, `SIZE`) must match the
 constants at the top of `register_block/test_register_block.py`.
+
+`alu/` tests the PE16 ALU directly, including every flag corner case:
+
+```sh
+source ../tools/env-sim.sh
+make -C alu -B
+```
+
+`cpu/` is the PE16 integration test. It loads a program through the
+instruction-memory loader port, runs the CPU until HALT, and checks all 16
+registers plus the data-memory byte lanes:
+
+```sh
+source ../tools/env-sim.sh
+make -C cpu -B
+```

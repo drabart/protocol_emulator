@@ -5,6 +5,11 @@ Arch Linux. It assumes an x86_64 machine with network access and enough disk
 space (roughly 10 GB for OSS CAD Suite, the Python venv, the PDK, and the
 LibreLane Docker image).
 
+> **PDK note:** this guide targets TT IHP 27a, `ihp-sg13cmos5l`. The SRAM
+> views are the SG13G2 macros exposed through the `sg13cmos5l_sram` symlink.
+> The CMOS5L PDN needs a TopMetal1 landing layer for the Metal4 macro power
+> pins; see `src/pdn_cfg.tcl`.
+
 ## Overview
 
 The flow uses four separate pieces:
