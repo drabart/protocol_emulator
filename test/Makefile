@@ -6,13 +6,32 @@ SIM ?= icarus
 FST ?= -fst # Use more efficient FST format
 TOPLEVEL_LANG ?= verilog
 SRC_DIR = $(PWD)/../src
-PROJECT_SOURCES = project.v register_block.v
+PROJECT_SOURCES = \
+  cpu/pe16_pkg.sv \
+  cpu/fetch/fetch.sv \
+  cpu/fetch/instruction_memory.sv \
+  cpu/decode/decode.sv \
+  cpu/decode/register_block.sv \
+  cpu/execute/alu.sv \
+  cpu/execute/execute.sv \
+  cpu/memory_access/memory_access.sv \
+  cpu/memory_access/data_memory.sv \
+  cpu/cpu_control.sv \
+  cpu/pe16_cpu.sv \
+  project.v
+# SRAM behavioural models come from the IHP-Open-PDK git submodule
+MACRO_VERILOG = $(PWD)/../IHP-Open-PDK/ihp-sg13cmos5l/libs.ref/sg13cmos5l_sram/verilog
+SRAM_MODELS = $(MACRO_VERILOG)/RM_IHPSG13_1P_core_behavioral_bm_bist.v \
+              $(MACRO_VERILOG)/RM_IHPSG13_1P_1024x16_c2_bm_bist.v \
+              $(MACRO_VERILOG)/RM_IHPSG13_1P_512x16_c2_bm_bist.v
 
 ifneq ($(GATES),yes)
 
 # RTL simulation:
 SIM_BUILD				= sim_build/rtl
+COMPILE_ARGS    += -DFUNCTIONAL
 VERILOG_SOURCES += $(addprefix $(SRC_DIR)/,$(PROJECT_SOURCES))
+VERILOG_SOURCES += $(SRAM_MODELS)
 
 else
 
@@ -29,6 +48,7 @@ VERILOG_SOURCES += $(PDK_LIBS_REF)/$(PDK_CELL_PREFIX)_io/verilog/$(PDK_CELL_PREF
 # Newer PDK versions ship the UDP (user-defined primitive) models in a separate file
 VERILOG_SOURCES += $(wildcard $(PDK_LIBS_REF)/$(PDK_CELL_PREFIX)_stdcell/verilog/$(PDK_CELL_PREFIX)_udp.v)
 VERILOG_SOURCES += $(PDK_LIBS_REF)/$(PDK_CELL_PREFIX)_stdcell/verilog/$(PDK_CELL_PREFIX)_stdcell.v
+VERILOG_SOURCES += $(SRAM_MODELS)
 
 # this gets copied in by the GDS action workflow
 VERILOG_SOURCES += $(PWD)/gate_level_netlist.v

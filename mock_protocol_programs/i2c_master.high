@@ -1,3 +1,7 @@
+// Work-in-progress protocol/ISA sketch.
+// This is not executable RTL and no assembler currently consumes it.
+// It illustrates the intended style of a programmable I2C master program.
+
 // I2C master
 
 struct data_frame {

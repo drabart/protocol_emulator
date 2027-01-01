@@ -150,12 +150,12 @@ git clone <your-project>
 cd <your-project>
 git submodule update --init --recursive
 
-mkdir ~/ttsetup
-python3 -m venv ~/ttsetup/venv
-source ~/ttsetup/venv/bin/activate
+# After configuring TTSETUP and PATH as described in docs/INSTALL.md
+python3 -m venv $TTSETUP/venv
+source $TTSETUP/venv/bin/activate
 pip install -r tt/requirements.txt
 
-export PDK_ROOT=~/ttsetup/pdk
+export PDK_ROOT=$TTSETUP/pdk
 export PDK=ihp-sg13cmos5l
 export LIBRELANE_CONTAINER_ENGINE="$(command -v docker)"
 

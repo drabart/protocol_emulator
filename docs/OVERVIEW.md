@@ -10,7 +10,7 @@ research notes see `../slop_docs/`.
 | Item | Value |
 |---|---|
 | Competition | Jane Street Protocol Emulator ASIC Competition |
-| Fabrication | Tiny Tapeout, IHP 130 nm CMOS5L |
+| Fabrication | Tiny Tapeout IHP 27a, IHP 130 nm SG13CMOS5L |
 | Area | 8x4 tiles, about 1.0 mm2 |
 | Digital pins | 24: 8 inputs, 8 outputs, 8 bidirectional |
 | Other pins | clock, reset |
@@ -20,6 +20,12 @@ research notes see `../slop_docs/`.
 | Analog pads | None; analog/mixed-signal inside the design is allowed if it passes precheck |
 | Deadline | 18 January 2027 |
 | Shuttle | March 2027 CMOS5L, subject to foundry schedule |
+
+> **PDK note:** this project targets **SG13CMOS5L** (TT IHP 27a). The SRAM
+> hard macros are the SG13G2 macros, exposed through the PDK's
+> `sg13cmos5l_sram` symlink. Because the macro power pins are on Metal4 and the
+> CMOS5L PDN vertical layer is also Metal4, `src/pdn_cfg.tcl` adds a TopMetal1
+> horizontal landing layer and connects the macro pins to it.
 | Winners | Around four designs taped out |
 | Requirements | Open source, reprogrammable after fabrication, toolchain and examples included |
 
@@ -201,7 +207,7 @@ usage.
 - [x] Architecture options, area budget, and Pico reference survey.
 - [x] Tiny Tapeout IHP Verilog template integrated (8x4, base module).
 - [x] Local RTL test passing with cocotb/Icarus.
-- [x] Full local hardening completed (DRC/LVS/Antenna passed).
+- [ ] Harden through LibreLane and confirm DRC/LVS/antenna results.
 - [ ] Gate-level test.
 - [ ] Choose architecture (CPU, PIO, FSMD, hybrid).
 - [ ] Derive initial instruction set from protocol primitives.
@@ -209,4 +215,4 @@ usage.
 - [ ] Finalize SPI register map and host toolchain.
 - [ ] Implement and verify first protocol (UART, SPI, or I2C).
 - [ ] Build FPGA test harness.
-- [ ] Harden through LibreLane and run gate-level tests.
+- [ ] Run gate-level tests after hardening.

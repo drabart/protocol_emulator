@@ -191,7 +191,7 @@ Facts to preserve:
 - [ ] Which simulator is the default: Verilator or Icarus?
 - [ ] Pin down the LibreLane version for the IHP flow (currently 3.1.0rc1).
 - [x] Set up the TT IHP Verilog template.
-- [x] Set up local hardening with Docker.
+- [ ] Set up and verify local hardening with Docker.
 - [ ] Do not add GitHub Actions unless explicitly requested.
 - [ ] Choose an open-source license.
 - [ ] Write the architecture and ISA documentation.
@@ -247,5 +247,5 @@ Add dated entries here as decisions are made.
 | TBD | Vivado IP for FPGA test only | Xilinx IP cannot go into the TT/IHP ASIC |
 | TBD | tt-support-tools is a git submodule | Local toolchain needs tt_tool.py and tech DEF templates |
 | TBD | Clock set to 50 MHz for now | Matches 50 MHz-friendly division; can raise later |
-| TBD | Docker only for hardening | User preference; no Podman fallback |
+| TBD | Docker only for hardening | Required by the current local flow; no Podman fallback |
 | TBD | No GitHub Actions workflows | Add only if explicitly requested |

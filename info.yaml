@@ -4,7 +4,7 @@ project:
   author:       "drabart"      # Your name
   discord:      ""      # Your discord username, for communication and automatically assigning you a Tapeout role (optional)
   description:  "Programmable protocol emulator base design (toolchain bring-up)"      # One line description of what your project does
-  language:     "Verilog" # other examples include SystemVerilog, Amaranth, VHDL, etc
+  language:     "SystemVerilog" # other examples include Verilog, Amaranth, VHDL, etc
   clock_hz:     50000000       # Clock frequency in Hz (or 0 if not applicable)
 
   # How many tiles your design occupies? A single tile is about 202x155 uM.
@@ -17,41 +17,53 @@ project:
   # Source files must be in ./src and you must list each source file separately, one per line.
   # Don't forget to also update `PROJECT_SOURCES` in test/Makefile.
   source_files:
+    - "cpu/pe16_pkg.sv"
+    - "cpu/fetch/fetch.sv"
+    - "cpu/fetch/instruction_memory.sv"
+    - "cpu/decode/decode.sv"
+    - "cpu/decode/register_block.sv"
+    - "cpu/execute/alu.sv"
+    - "cpu/execute/execute.sv"
+    - "cpu/memory_access/memory_access.sv"
+    - "cpu/memory_access/data_memory.sv"
+    - "cpu/cpu_control.sv"
+    - "cpu/pe16_cpu.sv"
+    - "cpu/decode/RM_IHPSG13_1P_1024x16_c2_bm_bist.v"
+    - "cpu/memory_access/RM_IHPSG13_1P_512x16_c2_bm_bist.v"
     - "project.v"
-    - "register_block.v"
 
 # The pinout of your project. Leave unused pins blank. DO NOT delete or add any pins.
 # This section is for the datasheet/website. Use descriptive names (e.g., RX, TX, MOSI, SCL, SEG_A, etc.).
 pinout:
-  # Inputs
-  ui[0]: "IN0"
-  ui[1]: "IN1"
-  ui[2]: "IN2"
-  ui[3]: "IN3"
-  ui[4]: "IN4"
-  ui[5]: "IN5"
-  ui[6]: "IN6"
-  ui[7]: "IN7"
+  # Inputs: loader data byte
+  ui[0]: "LD_DATA0"
+  ui[1]: "LD_DATA1"
+  ui[2]: "LD_DATA2"
+  ui[3]: "LD_DATA3"
+  ui[4]: "LD_DATA4"
+  ui[5]: "LD_DATA5"
+  ui[6]: "LD_DATA6"
+  ui[7]: "LD_DATA7"
 
-  # Outputs
-  uo[0]: "SUM0"
-  uo[1]: "SUM1"
-  uo[2]: "SUM2"
-  uo[3]: "SUM3"
-  uo[4]: "SUM4"
-  uo[5]: "SUM5"
-  uo[6]: "SUM6"
-  uo[7]: "SUM7"
+  # Outputs: CPU status/debug
+  uo[0]: "HALTED"
+  uo[1]: "ILLEGAL"
+  uo[2]: "STATE0"
+  uo[3]: "STATE1"
+  uo[4]: "PC0"
+  uo[5]: "PC1"
+  uo[6]: "PC2"
+  uo[7]: "PC3"
 
-  # Bidirectional pins
-  uio[0]: "IO_IN0"
-  uio[1]: "IO_IN1"
-  uio[2]: "IO_IN2"
-  uio[3]: "IO_IN3"
-  uio[4]: "IO_IN4"
-  uio[5]: "IO_IN5"
-  uio[6]: "IO_IN6"
-  uio[7]: "IO_IN7"
+  # Bidirectional: loader control during load; debug register byte after load
+  uio[0]: "LD_ADDR_LO"
+  uio[1]: "LD_ADDR_HI"
+  uio[2]: "LD_DATA_LO"
+  uio[3]: "LD_WRITE"
+  uio[4]: "LOAD_MODE"
+  uio[5]: ""
+  uio[6]: ""
+  uio[7]: ""
 
 # Do not change!
 yaml_version: 6

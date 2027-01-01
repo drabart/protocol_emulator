@@ -1,58 +1,112 @@
 /*
- * Copyright (c) 2024 Your Name
- * SPDX-License-Identifier: Apache-2.0
+ * Tiny Tapeout top: PE16 CPU.
+ *
+ * The instruction and data SRAM macros are instantiated inside the
+ * instruction_memory and data_memory wrappers used by the CPU, so this top
+ * only wires the host loader, status, and debug pins.
+ *
+ * Bring-up loader (parallel, byte-wide):
+ *   ui_in[7:0]   = data byte
+ *   uio_in[0]    = latch address low byte
+ *   uio_in[1]    = latch address high bits [1:0]
+ *   uio_in[2]    = latch instruction low byte
+ *   uio_in[3]    = write instruction (ui_in is the high byte)
+ *   uio_in[4]    = load mode: holds the CPU in reset while loading
+ *
+ * After load_mode is released:
+ *   uo_out[0]    = halted
+ *   uo_out[1]    = illegal
+ *   uo_out[3:2]  = CPU state
+ *   uo_out[7:4]  = PC[3:0]
+ *   uio_oe       = 8'hFF
+ *   uio_out[7:0] = selected register byte
+ *                  (ui_in[3:0] = register, ui_in[4] = 0 low / 1 high)
  */
 
 `default_nettype none
 
 module tt_um_drabart_protocol_emulator (
-    input  wire [7:0] ui_in,    // Dedicated inputs
-    output wire [7:0] uo_out,   // Dedicated outputs
-    input  wire [7:0] uio_in,   // IOs: Input path
-    output wire [7:0] uio_out,  // IOs: Output path
-    output wire [7:0] uio_oe,   // IOs: Enable path (active high: 0=input, 1=output)
-    input  wire       ena,      // always 1 when the design is powered, so you can ignore it
-    input  wire       clk,      // clock
-    input  wire       rst_n     // reset_n - low to reset
+    input  wire [7:0] ui_in,
+    output wire [7:0] uo_out,
+    input  wire [7:0] uio_in,
+    output wire [7:0] uio_out,
+    output wire [7:0] uio_oe,
+    input  wire       ena,
+    input  wire       clk,
+    input  wire       rst_n
 );
 
-  reg [3:0] counter_read;
-  reg [3:0] counter_write;
+  localparam int unsigned REG_AW  = 4;
+  localparam int unsigned IMEM_AW = 10;
+  localparam int unsigned DMEM_AW = 9;
 
-  wire [7:0] register_b_unused;
+  logic               load_mode;
+  logic               cpu_rst_n;
 
-  register_block #(
-      .WIDTH(8),
-      .SIZE (4)
-  ) registers (
-      .clk              (clk),
-      .rst_n            (rst_n),
+  logic [7:0]         addr_lo;
+  logic [1:0]         addr_hi;
+  logic [7:0]         data_lo;
+  logic [IMEM_AW-1:0] loader_addr;
+  pe16_pkg::word_t    loader_wdata;
+  pe16_pkg::word_t    loader_rdata;
 
-      .writeback_enable (1'b1),
-      .writeback_select (counter_write),
-      .writeback_value  (ui_in),
+  logic               halted;
+  logic               illegal;
+  logic [IMEM_AW-1:0] dbg_pc;
+  pe16_pkg::state_t   dbg_state;
+  pe16_pkg::word_t    dbg_reg_val;
 
-      .register_select_a(counter_read),
-      .register_select_b(4'd0),
+  assign load_mode = uio_in[4];
+  assign cpu_rst_n = rst_n & ~load_mode;
 
-      .register_a       (uo_out),
-      .register_b       (register_b_unused)
-  );
-
-  always @(posedge clk or negedge rst_n) begin
+  // Loader byte latches.  They are held only by the external reset, not by
+  // load_mode, so the host can reset, enter load mode, and write the program.
+  always_ff @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
-      counter_read  <= 4'd0;
-      counter_write <= 4'd3;
-    end else begin
-      counter_read  <= counter_read  + 4'd1;
-      counter_write <= counter_write + 4'd1;
+      addr_lo <= '0;
+      addr_hi <= '0;
+      data_lo <= '0;
+    end else if (load_mode) begin
+      if (uio_in[0]) addr_lo <= ui_in;
+      if (uio_in[1]) addr_hi <= ui_in[1:0];
+      if (uio_in[2]) data_lo <= ui_in;
     end
   end
 
-  assign uio_out = 8'h00;
-  assign uio_oe  = 8'h00;
+  assign loader_addr  = {addr_hi, addr_lo};
+  assign loader_wdata = {ui_in, data_lo};
 
-  // List all unused inputs to prevent warnings
-  wire _unused = &{ena, uio_in, register_b_unused, 1'b0};
+  pe16_cpu #(
+    .REG_AW (REG_AW),
+    .IMEM_AW(IMEM_AW),
+    .DMEM_AW(DMEM_AW)
+  ) u_cpu (
+    .clk            (clk),
+    .rst_n          (cpu_rst_n),
+    .loader_en      (load_mode),
+    .loader_we      (load_mode & uio_in[3]),
+    .loader_re      (1'b0),
+    .loader_addr    (loader_addr),
+    .loader_wdata   (loader_wdata),
+    .loader_rdata   (loader_rdata),
+    .halted         (halted),
+    .illegal        (illegal),
+    .dbg_pc         (dbg_pc),
+    .dbg_instruction(),
+    .dbg_state      (dbg_state),
+    .dbg_reg_sel    (ui_in[3:0]),
+    .dbg_reg_val    (dbg_reg_val)
+  );
+
+  assign uo_out[0]   = halted;
+  assign uo_out[1]   = illegal;
+  assign uo_out[3:2] = dbg_state;
+  assign uo_out[7:4] = dbg_pc[3:0];
+
+  assign uio_oe  = load_mode ? 8'h00 : 8'hFF;
+  assign uio_out = load_mode ? 8'h00 :
+                   (ui_in[4] ? dbg_reg_val[15:8] : dbg_reg_val[7:0]);
+
+  wire _unused = &{ena, uio_in[7:5], loader_rdata, 1'b0};
 
 endmodule
