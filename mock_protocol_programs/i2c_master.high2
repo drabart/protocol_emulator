@@ -1,0 +1,31 @@
+in u8 target;
+in u8 r_w;
+in u8 len;
+in u8 data[len];
+
+// out u8 response;
+
+#define sda pin_in_out_0
+#define scl pin_out_0
+
+main() {
+    loop {
+        if (!fifo_in.has_data) {
+            continue;
+        }
+
+        sda.setup_out();
+
+        sda = low;
+        scl = low;
+
+        u8 target;
+        target << fifo_in.byte;
+
+        for (u8 i : 6..=0) {
+            sda = target[i];
+            scl = high;
+            scl = low;
+        }
+    }
+}

@@ -4,18 +4,37 @@ This is a concrete design proposal for the programmable pin engine, not a
 committed ISA or RTL specification. The ASIC remains a general pin processor;
 I2C behavior is entirely in this program.
 
+> **Architecture update (checked against `docs/instruction_set.md`, the source of
+> truth).** The processor is now PE16: a 16-bit fixed-length, two-address CPU
+> with 16x16-bit registers, 16-bit ALU, branches/jumps/CALL/RET, and
+> memory-mapped or load/store access to byte-addressed data memory. The current
+> RTL provides 1024x16 instruction SRAM and 512x16 (1 KiB) data SRAM. PE16 has
+> **no** PIO-style `PIN`, `SHIFT`, `WAIT`, `FIFO`, `TIMER`, or `EVENT`
+> instructions, no shift/rotate/NOT/immediate-XOR opcodes, and no `PUSH`/`POP`.
+> Pin, frame-tick, FIFO, and optional timer primitives therefore lower to
+> ordinary PE16 loads/stores (`LB`/`SB`/`LW`/`SW`) to a memory-mapped IO
+> peripheral plus ALU/branch polling loops. The peripheral address map is an
+> RTL/ABI decision not yet defined in `instruction_set.md`; this document treats
+> it as a provisional target contract. Data memory is addressable, so the
+> compiler can store locals/spills in working memory instead of forbidding them;
+> the 1 KiB limit is still enforced. `R14` is the link register and `R15` is the
+> stack pointer by convention only; there is no hardware stack.
+
 ## Project fit
 
 The project goal is a small, reprogrammable, cycle-timed pin engine. The RP2350
 uses the fixed SPI host link to load programs and queue payload; the engine runs
-one program at a time and implements the emulated protocol. A small PIO-like
-engine with registers, shifters, pin control, waits, branches, and FIFOs fits
-that goal better than a general CPU with a stack and data memory.
+one program at a time and implements the emulated protocol. On the current
+direction the engine is PE16 (`docs/instruction_set.md`), a small 16-bit CPU
+with registers, an ALU, data memory, and generic memory-mapped I/O; the
+protocol behavior remains entirely in the program.
 
-This example uses no call stack and no transaction-sized buffer. Labels and
-branches provide control flow; assembler macros expand inline and do not call
-subroutines. The only variable data storage is a few working registers and the
-host TX/RX FIFOs.
+This example uses no runtime call stack and no transaction-sized buffer. Labels
+and branches provide control flow; source macros expand inline and do not call
+subroutines. Working variables and compiler spills may live in the 1 KiB data
+memory; the only bulk payload storage is the host TX/RX FIFOs. The language
+still has no pointers, heap, or arrays, so the small memory can be budgeted
+statically.
 
 ## IO peripheral frame model and the `====` operator
 
@@ -60,13 +79,19 @@ The source language exposes the synchronization as the `====` operator:
   stable for the whole frame window, so it is safe to read after any amount of
   computation in that frame.
 
-In the ISA these all lower to one generic wait on the IO peripheral's
-"new input frame" event flag (`WAIT.NEW` / `WAIT.FRAMES`) plus ordinary reads
-of the buffered input word. The "interrupt" from the clock divider is therefore
-an internal wake/event flag that a wait instruction blocks on, not an
-asynchronous CPU interrupt with a handler or stack. The flag is optionally
-visible to the host as status/IRQ for debugging. There are no protocol-specific
-opcodes here: `====` is a generic input-frame synchronization primitive.
+In the PE16 target these all lower to polling the IO peripheral's "new input
+frame" event flag and then reading the buffered input word with ordinary loads.
+The source-level names `WAIT.NEW` / `WAIT.FRAMES` used below are shorthand for
+that polling loop, not PE16 opcodes. The divider event is a latched flag, not an
+asynchronous CPU interrupt: the CPU tests it with `LB`/`LW` and branches. The
+flag is optionally visible to the host as status/IRQ for debugging. There are no
+protocol-specific opcodes here: `====` is a generic input-frame synchronization
+primitive lowered by the compiler.
+
+The exact memory-mapped register addresses for pins, frame status, FIFOs, and
+the clock divider are not specified by `docs/instruction_set.md` and still need
+to be fixed with the RTL. The compiler keeps this in one target-definition
+module so the source language and passes do not depend on the final addresses.
 
 The pin output latches and directions are also owned by the IO Peripheral. Its
 output writes have a fixed, documented latency (or can be committed on a frame
@@ -77,14 +102,17 @@ sampling is driven by the divider.
 Consequences for program design:
 
 - Protocol timing is expressed in **frames**, not instruction cycles. A frame
-  wait sleeps in hardware and does not accumulate per-instruction overhead.
+  wait is a tight software poll loop on the divider's new-frame flag rather
+  than a hardware sleep, so its own cycle cost is small but must still fit the
+  timing budget.
 - Sampling is independent of CPU instruction count within a frame. The CPU
   only has to finish its per-frame work before the next frame tick if it must
   observe every frame; a missed frame sets an overrun indication rather than
   silently shifting the sample instant.
-- Blocking host FIFO operations still pause the program, but the IO Peripheral
-  keeps sampling. After unblocking, the first critical read must synchronize
-  with `====` (or a fresh-frame wait) so it does not use a pre-stall sample.
+- Blocking host FIFO operations also run as software poll loops, but the IO
+  Peripheral keeps sampling. After unblocking, the first critical read must
+  synchronize with `====` (or a fresh-frame wait) so it does not use a pre-stall
+  sample.
 
 ## I2C host queue format
 
@@ -125,43 +153,57 @@ EV_DONE, status, bytes_done # one terminal event per request
 tags make early NACKs parseable without buffering all read data until the end.
 The RP2350 drains these events over SPI.
 
-`PULL.BLOCK reg` stalls when TX is empty; `PUSH.BLOCK reg` stalls when RX is
-full. A missing next write byte can therefore pause the bus between bytes with
-SCL held low; the program never pauses halfway through a clocked byte. The host
-may stream a frame, but should queue it promptly because some targets impose
-transaction timeouts. Enqueuing the complete request before its first START is
-the simplest host policy.
+Blocking source-level FIFO operations (`PULL.BLOCK`/`PUSH.BLOCK` below, written
+`tx.pull()`/`rx.push()` in source) poll the peripheral status and then access
+the FIFO data register. They stall the CPU in that poll loop when TX is empty or
+RX is full. A missing next write byte can therefore pause the bus between bytes
+with SCL held low; the program never pauses halfway through a clocked byte. The
+host may stream a frame, but should queue it promptly because some targets
+impose transaction timeouts. Enqueuing the complete request before its first
+START is the simplest host policy.
 
 Pin reads always observe the last input frame latched by the IO Peripheral.
-They are sampled at frame ticks, not at the instant `SAMPLE`, `IN`, a
-pin-conditioned branch, or a pin wait executes. A program that needs a fresh
+They are sampled at frame ticks, not at the instant a source pin read, a
+pin-conditioned branch, or a frame wait executes. A program that needs a fresh
 sample after releasing a pin or waiting through a blocking FIFO operation first
-waits for a new frame with `====` / `WAIT.NEW` (or uses `WAIT.PIN`, which waits
-for a newly latched frame matching the requested level). The I2C master below
-uses the frame tick as its timing quantum and samples SDA/SCL only from known
-fresh frames.
+waits for a new frame with `====` / the frame-wait loop (or uses the equivalent
+of `WAIT.PIN`, which polls fresh frames until the buffered pin matches the
+requested level). The I2C master below uses the frame tick as its timing quantum
+and samples SDA/SCL only from known fresh frames.
 
-## Minimal candidate ISA
+## PE16 target mapping (source of truth: `docs/instruction_set.md`)
 
-These are instruction families, not a final binary encoding:
+The authoritative machine is PE16, not a PIO-like ISA. It has 16-bit fixed
+instructions, 16x16-bit registers, a 16-bit ALU with `ADD`, `SUB`, `AND`, `OR`,
+`XOR`, `MOV`, `CMP`, immediates `ADDI`/`ORI`/`MOVI`/`MOVH`, byte/word loads and
+stores (`LB`/`SB`/`LW`/`SW`), conditional branches `Bcc` (conditions `EQ`, `NE`,
+`CS`, `CC`, `MI`, `PL`, `GE`, `LT`), `JMP`, `CALL`, `JR`, `RET`, `HALT`, and
+`NOP`. There are **no** shift, rotate, `NOT`, immediate `XOR`, `XORI`, `ANDI`,
+or `CMPI` instructions in the authoritative minimal set, and no dedicated pin,
+shift, wait, FIFO, timer, or event instructions.
 
-| Family | Required behavior |
+The protocol primitives this example needs therefore map as follows:
+
+| Primitive need | PE16 lowering |
 |---|---|
-| `MOV` / `ALU` | Register/immediate moves; bitwise operations, shifts, add, subtract, compare, increment, decrement. |
-| `PIN` | Set output latch, set pin direction/output-enable, and read selected pin bits from the buffered input frame. |
-| `SHIFT` | Shift buffered pin bits into or out of a register; MSB-first mode is needed. |
-| `WAIT` | Wait a programmable number of engine cycles; wait for the next/new input frame; wait for a fresh sampled pin level (`WAIT.PIN`); or block until any selected IO event flag is pending (`WAIT.EVENT`). |
-| `FIFO` | `PULL` from host TX and `PUSH` to host RX, each with blocking and nonblocking modes. |
-| `TIMER` / `EVENT` | Optional generic timer channels: programmable period, start/reset trigger (software or selected pin edge), latched compare event, optional pin capture, and event-flag clear/status operations. No protocol-specific mode. |
-| `BRANCH` | Unconditional jump, zero/nonzero or bit-test branch, pin-level branch (on the buffered sample), and decrement-and-branch. |
+| Data movement / arithmetic / bit tests | PE16 ALU and immediate instructions. Shifts, `~`, bit masks, and constant compares are synthesized with scratch registers and `ADD`/`AND`/`OR`/`XOR`/`CMP`; e.g. `~x` is `x XOR 0xFF` after loading `0xFF`, and left shift by one is `ADD x, x` followed by a width mask. |
+| Pin read, output latch, output-enable | `LB`/`SB`/`LW`/`SW` to the provisional memory-mapped pin registers (buffered input word, output latch, direction/output-enable). No `PIN`/`PINDIRS`/`SAMPLE` opcode. |
+| Shift bits in/out (MSB-first) | Software bit loops/macros using ALU/mask operations on a `u8` variable. Optional hardware shift registers, if ever added, would be MMIO, not a PE16 instruction. |
+| Frame wait / fresh-pin wait | A poll loop: `LB` the frame status or buffered input register and `Bcc` back until the new-frame flag or required level is seen. The source forms `====`, `wait_frames()`, `WAIT.NEW`, `WAIT.PIN` are compiler macros, not instructions. |
+| Host FIFO pull/push | A poll loop on the FIFO status MMIO byte followed by `LB`/`SB` on the data byte. Blocking and `TRY` are source-level modes of these sequences, not an opcode mode bit. |
+| Optional timers/events | A future MMIO peripheral plus status polling/clear loops. No `TIMER`/`EVENT`/`WAIT.EVENT` opcodes exist in PE16. |
+| Branching / counted loops | `Bcc` (±127 instruction words), `JMP` (absolute `addr12`), and `ADDI x, -1` followed by `Bcc NE` for decrement-and-branch. Long conditional branches need a `Bcc` over a `JMP` trampoline. |
 
-The program needs a PC, a small scratch register set, input/output shift
-registers, and a one-bit pin-sample temporary. Four byte registers are enough
-for the values live at once here: `A` (current address/direction), `B` (segments
-remaining), `C` (bytes remaining in the segment), and `D` (bytes done). A loop
-counter `X` can be a special counter or another scratch register. There is no
-`CALL`, `RET`, stack, general RAM, protocol-specific instruction, or interrupt
-handler in this minimum.
+PE16 has 16 registers (`R0`-`R13` general purpose; `R14` link register and
+`R15` stack pointer by convention only), 1024x16 instruction SRAM, and 512x16
+(1 KiB) byte-addressed data SRAM in the current RTL. There is no hardware stack;
+`CALL` writes `R14` and nested calls must save it manually with stores. Data
+memory is addressable working memory, so the compiler may keep locals, globals,
+and spills there rather than rejecting spills; the 1 KiB total still has to be
+budgeted. The program uses ordinary source variables `A`, `B`, `C`, `D`, `X`,
+`TMP`, `OSR`, and `ISR`; on PE16 `OSR` and `ISR` are software `u8` variables, not
+dedicated hardware registers. There is no protocol-specific instruction or
+interrupt handler.
 
 That is the I2C program's working set, not a claim that it is enough for every
 program. The UART example needs independent TX and RX timing in addition to its
@@ -172,32 +214,38 @@ frame grid and asks the CPU to service a 16x tick. The proposed generic
 timer/event extension below lets the two directions own independent phase and
 baud timing without adding UART-specific hardware.
 
-`PINDIRS` below means pin output-enable (`1 = drive`, `0 = input/release`).
-Both I2C pins have their output latches held low. Thus driving a zero means
-enabling the output, and sending/releasing a one means disabling it. The
-program never actively drives either line high. Input samples of the `in/out`
-pins still come from the pad input path, so releasing SDA lets the master
-observe the target's ACK/NACK and releasing SCL lets it observe clock
-stretching.
+Output-enable in the following listing means the pin-direction/output-enable
+bit (`1 = drive`, `0 = input/release`); the pseudocode mnemonic `PINDIRS` is
+shorthand for an MMIO write to that register, not a PE16 instruction. Both I2C
+pins have their output latches held low. Thus driving a zero means enabling the
+output, and sending/releasing a one means disabling it. The program never
+actively drives either line high. Input samples of the `in/out` pins still come
+from the pad input path through the buffered input MMIO register, so releasing
+SDA lets the master observe the target's ACK/NACK and releasing SCL lets it
+observe clock stretching.
 
 ### Input-frame and wait semantics
 
+These are source-level semantics; on PE16 each wait is lowered to a poll loop
+over the memory-mapped frame-status/input registers.
+
 - A frame tick latches all input-capable pins into the current input frame and
   raises the new-frame event. The frame stays valid until the next tick.
-- `PIN` read/`SAMPLE`/`IN` and pin-conditioned branches read the current
-  buffered input word. Multiple reads in one frame return the same value.
-- `WAIT.NEW` blocks until a frame tick after the instruction begins and then
-  returns, leaving the CPU in the new frame. `WAIT.FRAMES n` waits for `n`
-  such new frames (implemented as a counted wait on the divider event or as
-  `n` repeated frame waits).
-- `WAIT.PIN p, level` is equivalent to looping `WAIT.NEW` and testing the
-  freshly buffered pin until it equals `level`. It therefore never succeeds on
-  a stale pre-release sample. The source form `p ==== level` (written
+- Pin reads, samples, and pin-conditioned branches read the current buffered
+  input word (via the MMIO input register). Multiple reads in one frame return
+  the same value.
+- A fresh-frame wait (`====;` / the shorthand `WAIT.NEW`) polls until a frame
+  tick occurs after the poll begins, then returns, leaving the CPU in the new
+  frame. `wait_frames(n)` / `WAIT.FRAMES n` waits for `n` such new frames
+  (a counted poll loop or `n` repeated waits).
+- `WAIT.PIN p, level` is equivalent to looping on a fresh frame and testing the
+  freshly buffered pin until it equals `level`. It therefore never succeeds on a
+  stale pre-release sample. The source form `p ==== level` (written
   `==== p` when only the fresh value is needed) lowers to this wait plus an
   ordinary buffered read.
-- `WAIT cycles` remains available for sub-frame timing, but the I2C timing
-  below uses whole frames so that every critical SDA/SCL sample is aligned to
-  the divider tick.
+- A cycle-wait helper for sub-frame timing can be synthesized as a software
+  delay loop, but PE16 has no wait instruction; the I2C timing below uses whole
+  frames so that every critical SDA/SCL sample is aligned to the divider tick.
 
 ### Optional generic timer/event extension
 
@@ -223,11 +271,13 @@ block:
   selected output latch/shadow bit). A capture value belongs to that event, so
   a late CPU reads the value sampled at the event rather than a newer pin
   level.
-- Event flags are individually clearable and status-readable. `WAIT.EVENT
-  mask` blocks until any selected flag is pending and returns the pending mask.
-  Events from timers, pin edges, input frames, and host FIFO state can share
-  the same mask. This is still a blocking wait/flag mechanism in the engine, not
-  an asynchronous CPU interrupt or ISR.
+- Event flags are individually clearable and status-readable. A source-level
+  `wait_event(mask)` polls the MMIO event flags until any selected flag is
+  pending and returns the pending mask. Events from timers, pin edges, input
+  frames, and host FIFO state can share the same mask. This is still a polling
+  wait/flag mechanism in the program, not an asynchronous CPU interrupt or ISR,
+  and it needs no new PE16 opcodes; the optional peripheral registers must be
+  defined before this extension can be implemented.
 - If a channel produces another event before the CPU clears/serviced the
   previous one, an overrun/missed-event status bit is set so a late program is
   detectable rather than silently losing time.
@@ -258,23 +308,30 @@ wakeup event so the CPU can start TX without polling.
 
 ### FIFO operation semantics
 
-The ISA has one generic FIFO operation family with a mode bit, not separate
-protocol-specific instructions:
+Source-level FIFO operations are blocking or nonblocking modes lowered to MMIO
+status/data sequences; PE16 has no FIFO opcode family:
 
-- `PULL.BLOCK dst` waits for TX data, then consumes one byte into `dst`.
-- `PUSH.BLOCK src` waits for RX space, then writes one byte.
-- `PULL.TRY dst` consumes one byte only if TX is nonempty.
-- `PUSH.TRY src` writes one byte only if RX has space.
+- `PULL.BLOCK dst` polls TX status until nonempty, then reads one byte into
+  `dst` (MMIO data read, `LB`/`LW`).
+- `PUSH.BLOCK src` polls RX status until space is available, then writes one
+  byte (MMIO data write, `SB`/`SW`).
+- `PULL.TRY dst` checks TX status once; only if nonempty does it read one byte
+  into `dst` and report success to the source program.
+- `PUSH.TRY src` checks RX status once; only if there is space does it write one
+  byte and report success.
 
-The `TRY` forms always complete in one engine instruction and set the
-`FIFO_OK` condition flag. On failure, they do not consume/write anything, and
-`PULL.TRY` leaves `dst` unchanged. The program branches on `FIFO_OK` before
-using the result. The producer/consumer FIFO operation itself is atomic, so
-there is no separate status-check/pop race. In a compact encoding, `BLOCK` vs
-`TRY` is a mode bit on the existing FIFO opcode family; the flag is consumed by
-the existing conditional branch. I2C uses the blocking forms; asynchronous
-programs can use the `TRY` forms without changing the host SPI interface. For
-brevity, bare `PULL` and `PUSH` in the I2C assembly listing mean `BLOCK`.
+The `TRY` forms compile to a short status-check/branch/data-access sequence and
+produce a success value in a register; they are not single instructions. The
+compiler branches on that value before using the result. The producer/consumer
+FIFO operation must still be atomic at the peripheral contract level: the
+status test and data access order must be specified so there is no lost-byte
+race with the host. With a single engine consumer for TX and single engine
+producer for RX, checking status before data access is safe as long as the host
+only adds to TX and drains RX; the final MMIO ABI must state this explicitly.
+I2C uses the blocking forms; asynchronous programs can use the `TRY` forms
+without changing the host SPI interface. For brevity, bare `PULL` and `PUSH` in
+the listing below mean `BLOCK`; they are pseudocode for the MMIO poll/access
+sequences, not instructions.
 
 Assembler conveniences such as `SEND_BYTE`, `ACK_SLOT`, and `DRAIN` are macros
 expanded inline. They are not machine instructions and need no return address.
@@ -284,54 +341,59 @@ checked against the selected clock divider and I2C mode.
 
 ## Proposed C-Style Source Language
 
-The assembly-like listing below is the low-level view. A programmer-facing
-language could look more like C while still compiling only to the primitive
-operations above. It is not C: types and control flow are deliberately
-restricted so the compiler can prove register use and produce deterministic
-code.
+The listing below is a low-level sketch of the source-level operations. A
+programmer-facing language can look more like C while compiling to PE16
+(`docs/instruction_set.md`) plus the provisional memory-mapped IO contract. It
+is not C: types and control flow are deliberately restricted so the small
+instruction and data memories can be budgeted statically.
 
 The proposed rules are:
 
-- `u8` values are allocated to scratch registers, `OSR`/`ISR`, or a temporary;
-  there are no pointers, heap objects, arrays, or general load/store memory.
-- `if`, `while`, and `continue` lower to branches. Counted loops may lower to a
-  decrement-and-branch instruction. Loop bounds are explicit in the program.
-- `tx.pull()` / `rx.push(value)` are blocking. `tx.try_pop(into dst)` /
-    `rx.try_push(value)` are nonblocking and return success. They compile to the
-    same FIFO opcode family in `BLOCK` or `TRY` mode; no scheduler or interrupt is
-    implied.
-- `pin.read()` reads the current buffered input frame, not the live pad. The
-    compiler-provided symbol `====` is the input-frame synchronization operator:
-    `====;` waits for the next frame, and `==== pin` waits for the next frame and
-    returns that frame's pin sample. `wait_frames(n)` is the counted form. These
-    lower to the generic `WAIT.NEW`/`WAIT.FRAMES` and buffered `PIN`/`SHIFT`
-    operations; they are not protocol opcodes.
+- `u8`/`u16` values are allocated by the compiler to PE16 `R0`-`R13` registers
+  or to slots in the 512x16 data SRAM; there are no pointers, heap objects, or
+  arrays in this source level. Locals may be spilled to data memory when
+  registers run out, and the compiler reports register/spill and memory usage.
+- `if`, `while`, `continue`, and `repeat` lower to branches (`Bcc`/`JMP`).
+  Counted loops can lower to `ADDI -1` plus `Bcc NE`; loop bounds are explicit
+  in the program. There is no `PUSH`/`POP` instruction; any stack use is
+  explicit software address arithmetic in data memory.
+- `tx.pull()` / `rx.push(value)` are blocking source operations and
+  `tx.try_pop(into dst)` / `rx.try_push(value)` are nonblocking; they lower to
+  MMIO status/data poll sequences with `LB`/`SB`/`LW`/`SW`, not a FIFO opcode.
+  No scheduler or interrupt is implied.
+- `pin.read()` reads the current buffered input frame from the MMIO input
+  register, not the live pad. The compiler-provided symbol `====` is the
+  input-frame synchronization operator: `====;` waits for the next frame, and
+  `==== pin` waits for the next frame and returns that frame's pin sample.
+  `wait_frames(n)` is the counted form. These lower to polling loops over the
+  MMIO frame-status register plus ordinary buffered reads; they are not PE16
+  instructions or protocol opcodes.
 - `pin.drive_low()`, `pin.release()`, and `pin.read()` are generic pin
-  operations. For an open-drain pin, `release()` switches to input; it never
-  drives a logic high. Output writes reach the pad through the IO Peripheral
-  with fixed latency (or at a frame boundary if the RTL commits them there).
-- `timer` objects are optional generic IO Peripheral resources. The compiler
-  exposes configuration fields such as `period`, `first`, `trigger`, and
-  `capture`, plus operations to arm/start/stop the channel, clear its event
-  flag, and read its captured value. `wait_event(mask)` blocks until at least
-  one selected event flag is pending. These lower to `TIMER`/`EVENT` operations
-  and ordinary waits/branches; they add no protocol-specific instructions.
-- `@periodic(cycles)` remains an optional compile-time scheduling annotation
-  for loops timed in engine cycles: it cycle-counts each path, pads shorter
-  paths using `WAIT`, and rejects a path whose work exceeds the requested
-  period. Blocking FIFO operations are not allowed in such a loop. The I2C
-  master below does not need `@periodic`; its timing comes from the hardware
-  frame tick and `====`/`wait_frames`.
+  operations lowered to MMIO stores/loads. For an open-drain pin, `release()`
+  switches to input; it never drives a logic high. Output writes reach the pad
+  through the IO Peripheral with fixed latency (or at a frame boundary if the
+  RTL commits them there).
+- `timer` objects are optional future MMIO resources, not part of the current
+  `instruction_set.md` or the minimal compiler. If defined by RTL, fields such
+  as `period`, `first`, `trigger`, and `capture` plus arm/start/stop/clear/read
+  and `wait_event(mask)` would lower to MMIO accesses and polling loops.
+- `@periodic(cycles)` is not required for this program and is deferred; PE16 has
+  no `WAIT` instruction, so padding would be a calibrated delay loop if ever
+  implemented. The I2C master below times itself from the hardware frame tick
+  and `====`/`wait_frames`.
 - `inline macro` bodies are expanded at compile time. They cannot recurse,
   allocate persistent locals, or return at runtime. There is no call stack.
-- Locals may only live across operations if the register allocator can assign
-  them to the small physical register set. Otherwise compilation fails instead
-  of silently spilling to RAM.
+- Locals and temporaries are allocated to PE16 registers when possible and may
+  spill to data-memory slots; the compiler fails only when the 1 KiB data-memory
+  budget is exceeded (or when a construct is unsupported).
 
 Here is the same transaction flow in the proposed source style. `OSR`, `ISR`,
-`TMP`, and `X` are explicit engine resources; the compiler must not hide them.
-The clock divider is configured to 50 engine cycles per frame (1 us at 50 MHz)
-for this 100 kHz example.
+`TMP`, and `X` are explicit source variables; on PE16 there are no dedicated
+hardware OSR/ISR shift registers, so the compiler allocates them like other
+variables (and may spill them to data memory). The compiler must not introduce
+hidden protocol state. The clock divider is configured to 50 engine cycles per
+frame (1 us at 50 MHz) for this 100 kHz example by host/build metadata or an
+MMIO initialization sequence defined with the RTL, not by an instruction.
 
 ```c
 const u16 FRAME_CYCLES = 50; // 1 us at 50 MHz; programmed into IO divider
@@ -534,30 +596,41 @@ segment:
 ```
 
 A compiler would lower `send_byte_open_drain`, `clock_target_ack`, pin methods,
-queue operations, `====`, `wait_frames`, and structured loops to the same
-`PIN`, `SHIFT`, `WAIT`, `FIFO`, `ALU`, and `BRANCH` operations. The C-like
-syntax adds readability, not a hardware call stack, hidden buffering, or
-protocol-specific opcodes. The IO Peripheral's frame buffer is the only input
-buffer; its depth and latest-frame/overflow policy are RTL decisions, but the
-program above relies only on the single-frame contract stated earlier.
+queue operations, `====`, `wait_frames`, and structured loops to PE16
+instructions: loads/stores and ALU operations for variables, shifts, and bit
+tests; MMIO poll loops for waits/FIFOs; and labels/`Bcc`/`JMP` for control
+flow. The C-like syntax adds readability, not a hardware call stack, hidden
+buffering, or protocol-specific opcodes. The IO Peripheral's frame buffer is
+the only input buffer; its depth and latest-frame/overflow policy are RTL
+decisions, but the program above relies only on the single-frame contract
+stated earlier.
 
-An initial compiler could be a deliberately small source-to-assembly
-translator: parse declarations, expressions, `if`/`while`, and inline macros;
-allocate locals to the named registers; then emit labels and branches. A
-register-allocation report and cycle listing should accompany the output so
-users can inspect spills (which should be compile errors), and timing. The
-compiler should also verify that each loop body that consumes one frame per
-pass fits within `FRAME_CYCLES`; otherwise the program misses a divider tick.
+An initial compiler can be a deliberately small source-to-machine-code
+translator organized as explicit passes: parse declarations, expressions,
+`if`/`while`/`do`/`repeat`/labels, and inline macros; desugar and expand macros;
+compute control flow; select PE16 instructions (including synthesized bit/shift
+and MMIO poll sequences); allocate registers with spills to data memory as
+needed; patch operand/branch range constraints; then emit PE16 words and a
+listing. The compiler should report register allocation, spill slot count, data
+memory use, and a per-block static cycle estimate. Because PE16 does not execute
+a wait instruction, frame-wait loops are small polling loops and the compiler
+can report their cost; a hard fatal error should be reserved for statically
+proven violations of the configured frame budget rather than assuming every
+source loop is frame-timed.
 
 ## Pseudocode
 
-The syntax is illustrative. `JMP PIN SDA, label` branches when the buffered
-sample of SDA is high. `IN` shifts buffered sampled bits into the destination
-MSB-first, and `OUT` shifts bits out MSB-first. `PUSH` and `PULL` transfer one
-byte. `WAIT_FRAMES n` waits for `n` new input frames; `WAIT_NEW` waits for one
-fresh frame; `WAIT_PIN p, level` waits through fresh frames until the buffered
-pin matches `level`; `SAMPLE` reads the buffered input word. These are all
-generic waits/reads on the IO Peripheral's frame buffer.
+The syntax below is illustrative pseudocode, not PE16 assembly. PE16 implements
+none of `PINSET`, `PINDIRS`, `SAMPLE`, `IN`, `OUT`, `WAIT_*`, `PUSH`, `PULL`,
+or `SEND_BYTE` directly; those mnemonics stand for the PE16 lowering described
+above (MMIO loads/stores, software poll loops, synthesized mask/shift sequences,
+and inline macros). For example, `XOR OSR, 0xFF` in a macro means materialize
+`0xFF` in a scratch register then use PE16 `XOR` (there is no immediate XOR),
+`BITSET`-style branches mean load a mask, `AND`, and branch on the zero flag,
+and `PINSET`/`PINDIRS` mean MMIO stores. `JMP PIN SDA, label` in the following
+paragraph is shorthand for reading the buffered input MMIO byte and branching
+on its bit; PE16 has no pin-conditioned branch opcode. The compiler emits only
+encodings defined in `docs/instruction_set.md`.
 
 ```text
 const SDA = pin_inout_0
@@ -837,9 +910,9 @@ an input FIFO with overflow tracking, or a separate edge-capture primitive.
 The simple frame-buffer contract here (latest sample valid for its frame
 window) is sufficient for I2C and the companion UART example.
 
-The proposed instruction set still needs area measurement and a written
-encoding. If synthesis makes the generic ALU too expensive, the first
-conservative reduction is to specialize it to move, XOR/immediate, increment,
-decrement, and bit-test operations used by these protocol programs. The
-clock-divider event/flags and frame-buffer address path are part of the IO
-Peripheral already shown in the block diagram, not new protocol silicon.
+The authoritative ISA is PE16 in `docs/instruction_set.md`; its encoding is
+already written there and this proposal adds no protocol-specific opcodes. The
+remaining hardware work is the memory-mapped IO peripheral (pins, frame tick,
+FIFOs, optional timers) and its address map, plus area measurement of the
+peripheral. The clock-divider event/flags and frame-buffer address path belong
+in that IO Peripheral, not in new CPU instructions.

@@ -1,8 +1,20 @@
 # UART Full-Duplex Polling Proposal
 
 This companion example uses the C-like source style proposed in
-[`i2c_master.proposal.md`](i2c_master.proposal.md). It focuses on asynchronous
-full-duplex scheduling; ISA and instruction encoding remain in the I2C proposal.
+[`i2c_master.proposal.md`](i2c_master.proposal.md) and targets the PE16 minimal
+ISA in [`../docs/instruction_set.md`](../docs/instruction_set.md). It focuses
+on asynchronous full-duplex scheduling; the authoritative instruction encoding
+and CPU behavior are in `docs/instruction_set.md`.
+
+> **Architecture update (checked against `docs/instruction_set.md`).** PE16 has
+> no pin, wait, shift, FIFO, timer, event, or interrupt opcodes. All I/O in this
+> proposal is lowered to `LB`/`SB`/`LW`/`SW` accesses to a memory-mapped IO
+> peripheral plus ordinary ALU/branch polling loops. The peripheral address map
+> is not yet defined by `instruction_set.md` and is a provisional RTL/compiler
+> ABI. Data memory is addressable (currently 512x16 = 1 KiB), so state may live
+> in registers or data-memory slots/spills; instructions live in 1024x16 words.
+> `====` and `wait_event(mask)` are source-level polling loops, not CPU
+> instructions or interrupts.
 
 ## Scheduling idea
 
@@ -11,9 +23,9 @@ each tick from its clock divider and holds that sample in the input frame
 buffer for the whole frame window. The CPU reads the buffered value whenever it
 gets to it in the window. In the source language, `====;` waits for the next
 input frame and `==== pin` waits for a fresh frame and returns that frame's
-sample; both lower to a generic wait on the divider's new-frame event, not a
-CPU interrupt handler. The I2C proposal defines this frame model and the
-operator in detail.
+sample; both lower to a polling loop on the divider's new-frame flag (MMIO
+status read + branch), not a CPU interrupt handler or wait opcode. The I2C
+proposal defines this frame model and operator in detail.
 
 A single-threaded engine cannot block waiting for a TX byte or for an RX edge:
 while blocked on either, it would stop servicing the other direction. Instead,
@@ -23,23 +35,26 @@ per input frame:
 - The hardware captures RX at the frame tick, independent of how long the CPU
   takes to reach the RX code in that frame.
 - The loop waits for the next frame with `====;` at its top, so a pass that
-  finishes early sleeps until the next tick. Unlike the earlier `@periodic`
-  sketch, an `if`/`else` path does not need compiler-inserted `WAIT` padding to
-  the exact period: every path ends at the same `====;` frame boundary. The
-  compiler must still reject a worst-case loop body that cannot finish before
-  the next frame tick, because a late pass would skip an oversample frame.
-- TX and RX each keep their own small state and frame countdown in registers.
-  The pass services both directions, so an active receive does not suspend
-  transmission, and an active transmission does not suspend start-bit
-  detection. There is no runtime task switch, call stack, or per-byte software
-  queue beyond the host FIFOs and the TX/RX shift state.
+  finishes early polls until the next tick. Unlike the earlier `@periodic`
+  sketch, an `if`/`else` path does not need compiler-inserted wait padding to
+  the exact period: every path ends at the same `====;` frame boundary. Because
+  `====;` is a software poll loop on PE16, the compiler should report the
+  worst-case path length and flag any loop body that statically cannot finish
+  before the next frame tick; a late pass skips an oversample frame.
+- TX and RX each keep their own small state and frame countdown in source
+  variables (allocated to PE16 registers or data-memory slots). The pass
+  services both directions, so an active receive does not suspend transmission,
+  and an active transmission does not suspend start-bit detection. There is no
+  runtime task switch, call stack, or per-byte software queue beyond the host
+  FIFOs and the TX/RX shift state.
 
-Both FIFO operations in this example use the generic FIFO opcode family's
-atomic `TRY` mode, defined in the I2C proposal. An empty TX FIFO leaves TX
-idle-high and does not delay RX polling. A full RX FIFO drops the new byte, sets
-a sticky overrun flag, and continues polling; blocking on RX storage could miss
-the next start bit. The RP2350 should drain RX promptly, but correctness must
-not depend on it doing so before every arriving byte.
+Both FIFO operations in this example use the nonblocking (`TRY`) form described
+in the I2C proposal. On PE16 these are short MMIO status-check/branch/data
+sequences, not a single FIFO opcode. An empty TX FIFO leaves TX idle-high and
+does not delay RX polling. A full RX FIFO drops the new byte, sets a sticky
+overrun flag, and continues polling; blocking on RX storage could miss the next
+start bit. The RP2350 should drain RX promptly, but correctness must not depend
+on it doing so before every arriving byte.
 
 The TX service is placed before the variable-length RX service in the loop so
 all TX pin writes happen near the frame boundary, before RX branch work can
@@ -80,11 +95,15 @@ Illustrative 8N1 UART, LSB-first, with compile-time-selected baud and pins. At
 16x oversample: a 27-cycle IO frame gives 16 frames per bit = 432 cycles/bit
 (115740.7 baud, about +0.47% from 115200), which is within normal UART baud
 tolerance. A fractional divider or a different `OVERSAMPLE` can reduce the
-error if needed. The program's build metadata programs the IO clock divider to
-`FRAME_CYCLES` before execution; the compiler also verifies that the loop body
-fits in one frame.
+error if needed. The IO clock divider is programmed to `FRAME_CYCLES` before
+execution by host/build metadata or an MMIO initialization sequence agreed with
+the RTL; this is not a PE16 instruction. Because `====;` is a software poll loop
+and PE16 has no shifts, the loop's cycle count has to be checked/reported
+against the frame budget.
 
 ```c
+// Source style follows the I2C proposal. `====;` is a poll loop over the
+// memory-mapped frame flag, not a PE16 wait opcode.
 const u16 CLOCK_HZ = 50_000_000;
 const u32 BAUD = 115_200;
 const u16 OVERSAMPLE = 16;
@@ -98,7 +117,8 @@ pin<digital_in> RX = pin_in(0);  // sampled by IO peripheral every frame
 fifo<u8> tx_fifo;                 // host -> engine
 fifo<u8> rx_fifo;                 // engine -> host
 
-// Persistent state is register allocated; none of these are stack locals.
+// Persistent state is allocated by the compiler to PE16 registers or
+// data-memory slots; there is no per-call stack frame.
 enum TxState { TX_IDLE, TX_START, TX_DATA, TX_STOP };
 enum RxState { RX_IDLE, RX_START_CHECK, RX_DATA, RX_STOP_CHECK };
 reg<TxState> tx_state = TX_IDLE;
@@ -198,15 +218,17 @@ program uart_duplex {
 }
 ```
 
-No `@periodic(POLL_CYCLES)` padding is needed in this version: the hardware
-divider supplies the period and `====;` aligns every pass to it. The timestamp
-of the RX sample is the frame tick, not the moment the CPU reaches
-`service_rx()`, so variable TX work earlier in the pass does not shift the RX
-sample point. The per-frame countdowns are integer numbers of frames; the
-residual baud error is set by the divider configuration (`432` cycles per bit
-above). If the divider supports fractional or remainder-carrying division, it
-can be programmed to the nominal 434 cycles/bit; otherwise choose a divider
-value or oversample ratio that fits the baud tolerance.
+No `@periodic(POLL_CYCLES)` padding is needed in this version: the IO divider
+supplies the frame period and `====;` (a software poll loop on PE16) aligns every
+pass to the frame boundary. On PE16 the polling loop itself and the pass body
+consume instructions from the frame budget; the timestamp of the RX sample is
+still the frame tick, not the moment the CPU reaches `service_rx()`, so
+variable TX work earlier in the pass does not shift the RX sample point. The
+per-frame countdowns are integer numbers of frames; the residual baud error is
+set by the divider configuration (`432` cycles per bit above). If the divider
+supports fractional or remainder-carrying division, it can be programmed to the
+nominal 434 cycles/bit; otherwise choose a divider value or oversample ratio
+that fits the baud tolerance.
 
 ## Limits of the shared frame tick
 
@@ -237,7 +259,7 @@ polling. For high baud rates or jitter-free TX, the timer should also be able
 to clock a generic shift/bit-count path or commit a preloaded output bit on the
 timer event so the CPU is not in the bit-edge critical path.
 
-The generic IO Peripheral extension proposed in the I2C document provides
+The generic IO Peripheral extension proposed in the I2C document would provide
 timer/event channels with:
 
 - programmable period and first-compare delay (optionally fractional for exact
@@ -246,8 +268,17 @@ timer/event channels with:
 - a latched pending flag, an optional capture value for selected input pins,
   and an optional output-latch update on the event,
 - explicit re-arm and overrun/missed-event status,
-- `wait_event(mask)` for timer, input-frame, and FIFO event bits, with no CPU
-  interrupt handler or stack.
+- MMIO event flags for timer, input-frame, and FIFO state that a
+  `wait_event(mask)` source loop polls; no CPU interrupt handler or hardware
+  stack is needed.
+
+This extension is **not** part of `docs/instruction_set.md` and is not
+implemented by the minimal PE16 core. It would be an MMIO peripheral contract:
+timer configuration/capture/ack operations would be `LB`/`SB`/`LW`/`SW`
+sequences, and `wait_event(mask)` would be a polling loop with `Bcc`. The
+shared-frame version above is the baseline that needs no additional timer
+hardware; the timer-extension version is a future option once the peripheral
+register map exists.
 
 The RX channel is armed on a falling edge of RX, ignores further edges until
 re-armed, fires first at half a bit to validate the start bit, then every full
@@ -265,6 +296,9 @@ and RX use the same baud rate. Both are generic timing primitives, not UART
 instructions; the program still implements the framing state machine.
 
 ```c
+// Illustrative source style. Timer objects and wait_event() below are an
+// optional MMIO peripheral contract, not PE16 instructions; on PE16 all timer
+// registers are accessed with LB/SB/LW/SW and wait_event() is a polling loop.
 const u16 BIT_CYCLES = 434;       // or fractional 434.027 with a fractional timer
 const u16 HALF_BIT_CYCLES = 217;
 
@@ -404,25 +438,30 @@ generic serial primitive usable by SPI and other protocols.
 
 ## Constraints this exposes
 
-- `try_pop` and `try_push` compile to the `TRY` mode of the same FIFO opcode
-  family used in blocking mode by I2C. The operation and success flag update
-  are atomic. With separate host-SPI and engine clocks, the FIFOs need a safe
-  clock-domain crossing.
+- `try_pop` and `try_push` are source-level nonblocking operations lowered to
+  MMIO status-check/branch/data sequences (`LB`/`SB`/`LW`/`SW`), not a TRY mode
+  of a FIFO opcode. The status test and data access must be specified as atomic
+  at the peripheral ABI level: with a single engine consumer for TX and single
+  engine producer for RX, checking status before accessing data is safe because
+  the host only adds to TX and drains RX. With separate host-SPI and engine
+  clocks, the FIFOs need a safe clock-domain crossing.
 - `====` is the source-level frame synchronization operator: it waits for the
-  clock divider's new input-frame event and then reads the buffered pin. It
-  compiles to the generic `WAIT.NEW` / buffered `PIN` operations, not a
-  protocol opcode and not an asynchronous CPU interrupt. `@periodic` remains an
-  optional compiler annotation for cycle-timed loops, but UART relies on the IO
-  frame tick instead of exact per-path `WAIT` padding. The compiler must still
-  reject a loop body whose worst-case instruction count exceeds
+  clock divider's new input-frame flag and then reads the buffered pin. On PE16
+  it compiles to an MMIO status poll loop (`LB` + `Bcc`) plus an ordinary
+  buffered-input read, not a `WAIT.NEW`/`PIN` opcode and not an asynchronous CPU
+  interrupt. `@periodic` remains an optional deferred annotation; PE16 has no
+  `WAIT` instruction, so padding would be a calibrated delay loop. UART relies
+  on the IO frame tick instead. The compiler should report worst-case path
+  cycles and reject a loop body when it can statically prove the body exceeds
   `FRAME_CYCLES`, since an overrun skips an oversample frame.
-- TX and RX have independent countdown state, allocated to two generic
-  counter/register values. Because they count frames at 16x oversampling, each
-  needs only 5 bits (values 0..16) rather than the 9-bit engine-cycle counters
-  in the earlier cycle-counted version. Their area and register pressure must
-  still be included in synthesis estimates, and their width must grow if a
-  larger oversample ratio or a much lower baud with the same frame divider is
-  selected.
+- TX and RX have independent countdown state, held in two ordinary source
+  variables allocated to PE16 registers or data-memory slots. Because they count
+  frames at 16x oversampling, each needs only 5 bits (values 0..16) rather than
+  the 9-bit engine-cycle counters in the earlier cycle-counted version. PE16 has
+  no hardware counter instructions; increments/decrements/comparisons use
+  `ADDI`/`CMP`/`Bcc`. Their area and register/memory pressure must still be
+  included in synthesis estimates, and their width must grow if a larger
+  oversample ratio or a much lower baud with the same frame divider is selected.
 - The supported baud is bounded by the compiled worst-case cycles per pass
   (which must fit in one divider frame), the divider resolution/error, input
   synchronizer latency, and the oversampling ratio. Simulation must check both
@@ -462,6 +501,7 @@ generic serial primitive usable by SPI and other protocols.
   shadow-output option. Two triggered dividers alone without these event and
   capture facilities do not solve the full-duplex scheduling problem.
 - The timer extension costs two counters/comparators, trigger muxes, and event
-  state; area must be measured. If it is not implemented in the first RTL
+  state; area must be measured. It is an optional MMIO peripheral extension, not
+  part of the minimal PE16 ISA. If it is not implemented in the first RTL
   revision, the shared-frame baseline remains the lower-area fallback, with its
   tighter 16x-loop and coupled-timing constraints.
