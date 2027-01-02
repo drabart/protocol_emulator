@@ -1,0 +1,31 @@
+// Playground sample for the current (M1) a-sick-compiler subset.
+//
+// Computes a checksum into `out`:
+//   - odd count values are added directly
+//   - even count values are added through an inline macro (doubled)
+//
+// Expected final value of `out`: 85.
+
+const u8 LIMIT = 10;
+
+u8 count = 0;
+u16 sum = 0;
+u16 out = 0;
+
+inline macro add_even(u16 value) {
+    u16 doubled;
+    doubled = value + value;
+    sum = sum + doubled;
+}
+
+@entry program playground {
+    while (count < LIMIT) {
+        count = count + 1;
+        if ((count & 1) == 0) {
+            add_even(count);
+        } else {
+            sum = sum + count;
+        }
+    }
+    out = sum;
+}
