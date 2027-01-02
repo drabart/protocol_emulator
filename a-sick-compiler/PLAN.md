@@ -1,6 +1,6 @@
 # a-sick-compiler Implementation Plan
 
-Status: **plan only; no compiler code has been implemented yet.**
+Status: **M0 and M1 implemented and tested.** M2+ remain planned; see section 9.
 Target ISA source of truth: [`../docs/instruction_set.md`](../docs/instruction_set.md).
 
 This document plans a deliberately small single-file compiler from the C-like
@@ -251,7 +251,7 @@ source text
 | 3 | RemoveComplexOperands | `Passes.RemoveComplex` | `Core` -> `CoreANF` | A-normal form: every operation takes atoms (constants/variables) and binds results to fresh temporaries in left-to-right order; flatten nested expressions and `try_*`/bit/pin calls; preserve widths/masks. |
 | 4 | ExplicateControl | `Passes.ExplicateControl` | `CoreANF` -> `Cfg` | Convert structured statements to basic blocks with explicit tails (`Goto`, `If`, `Halt`); lower `if`/`while`/`do`/`repeat`/labels/`continue`/`break`, short-circuit `&&`/`||`, and boolean conditions. |
 | 5 | SelectInstructions | `Passes.SelectInstructions` | `Cfg` -> `Asm` | Select PE16 instruction sequences over virtual registers. Lower ALU/immediates, synthesize shifts/masks/bit ops, lower each pin/FIFO/frame primitive to MMIO `LB`/`SB`/`LW`/`SW` plus poll-loop CFG labels, and turn conditions into `Cmp` + `Bcc` sequences. Use pseudo `Li16` for 16-bit constants and symbolic MMIO/frame references. Never emit an instruction outside `instruction_set.md`. |
-| 6 | AssignHomes | `Passes.AssignHomes` | `Asm` -> `AsmHomes` | Liveness analysis over the CFG, interference graph, greedy coloring into 12 allocatable registers (`R0`-`R11`; `R12`/`R13` scratch, `R14` unused, `R15` frame/SP). Uncolored virtual registers spill to stack slots; insert spill loads/stores and compute frame usage. Report register/spill map. |
+| 6 | AssignHomes | `Passes.AssignHomes` | `Asm` -> `AsmHomes` | Liveness analysis over the CFG, interference graph, greedy coloring into 11 allocatable registers (`R0`-`R10`; `R11` address scratch, `R12`/`R13` spill scratch, `R14` unused, `R15` frame/SP). Uncolored virtual registers spill to stack slots; insert spill loads/stores and compute frame usage. Report register/spill map. |
 | 7 | PatchInstructions | `Passes.PatchInstructions` | `AsmHomes` -> `AsmPatched` | Make every instruction encodable: expand `Li16` as `MOVI`/`MOVH`/`ORI`, materialize addresses when an `off4` offset does not fit (using reserved scratch registers, without clobbering live values), legalize remaining two-address constraints, and enforce that no flag-clobbering instruction is inserted between `CMP` and its consuming `Bcc`. |
 | 8 | PreludeAndConclusion | `Passes.PreludeAndConclusion` | `AsmPatched` -> `AsmFinal` | If a frame is used, initialize `R15` to the configured stack top (e.g. `0x03FE`) in the prelude; ensure program body ends in `HALT`. Do not rely on GPR reset value. |
 | 9 | LayoutAndEmit | `Passes.LayoutAndEmit` | `AsmFinal` -> `Image` | Assign labels/word addresses; iteratively relax out-of-range `Bcc` to inverted `Bcc` over `JMP` trampoline; check `JMP`/`CALL` 12-bit and current 1024-word instruction capacity; check data-frame/static-memory limit; encode 16-bit words; emit `.hex` image, `.lst` listing, and map/usage report. |
@@ -382,10 +382,10 @@ Follow the textbook style: make each layer inspectable and testable on its own.
 Ordered to keep a working compiler at each step; do not build later features
 before earlier layers are testable.
 
-- **M0 - Target skeleton:** add `megaparsec` dependency, define
+- **M0 - Target skeleton [done]:** add `megaparsec` dependency, define
   `Target/PE16/ISA.hs` + `Encode.hs`, encoder tests, CLI skeleton, and a PE16
   reference simulator in tests.
-- **M1 - Minimal front end to image:** parse consts, `u8`/`u16` variables,
+- **M1 - Minimal front end to image [done]:** parse consts, `u8`/`u16` variables,
   expressions, assignment, `if`/`while`, macros; implement passes
   Parse/Desugar/Uniquify/RemoveComplex/Explicate/Select/AssignHomes/Patch/
   Prelude/Layout; run arithmetic/loop programs in the simulator.

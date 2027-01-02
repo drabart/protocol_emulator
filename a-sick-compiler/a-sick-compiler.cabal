@@ -25,7 +25,25 @@ source-repository head
 
 library
   exposed-modules:
+      IL.Asm
+      IL.Cfg
+      IL.Core
+      IL.CoreANF
+      Language.Parser
+      Language.Syntax
       Lib
+      Passes.AssignHomes
+      Passes.Desugar
+      Passes.ExplicateControl
+      Passes.LayoutAndEmit
+      Passes.PatchInstructions
+      Passes.PreludeAndConclusion
+      Passes.RemoveComplex
+      Passes.SelectInstructions
+      Passes.Uniquify
+      Target.PE16.Encode
+      Target.PE16.ISA
+      Util.State
   other-modules:
       Paths_a_sick_compiler
   autogen-modules:
@@ -35,6 +53,10 @@ library
   ghc-options: -Wall -Wcompat -Widentities -Wincomplete-record-updates -Wincomplete-uni-patterns -Wmissing-export-lists -Wmissing-home-modules -Wpartial-fields -Wredundant-constraints
   build-depends:
       base >=4.7 && <5
+    , containers >=0.6
+    , megaparsec >=9
+    , parser-combinators >=1
+    , text >=2
   default-language: Haskell2010
 
 executable a-sick-compiler-exe
@@ -49,19 +71,25 @@ executable a-sick-compiler-exe
   build-depends:
       a-sick-compiler
     , base >=4.7 && <5
+    , containers >=0.6
+    , megaparsec >=9
+    , parser-combinators >=1
+    , text >=2
   default-language: Haskell2010
 
 test-suite a-sick-compiler-test
   type: exitcode-stdio-1.0
   main-is: Spec.hs
   other-modules:
-      Paths_a_sick_compiler
-  autogen-modules:
-      Paths_a_sick_compiler
+      PE16Sim
   hs-source-dirs:
       test
   ghc-options: -Wall -Wcompat -Widentities -Wincomplete-record-updates -Wincomplete-uni-patterns -Wmissing-export-lists -Wmissing-home-modules -Wpartial-fields -Wredundant-constraints -threaded -rtsopts -with-rtsopts=-N
   build-depends:
       a-sick-compiler
     , base >=4.7 && <5
+    , containers >=0.6
+    , megaparsec >=9
+    , parser-combinators >=1
+    , text >=2
   default-language: Haskell2010

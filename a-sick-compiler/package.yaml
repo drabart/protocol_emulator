@@ -21,6 +21,10 @@ description:         Please see the README on GitHub at <https://github.com/Mate
 
 dependencies:
 - base >= 4.7 && < 5
+- megaparsec >= 9
+- parser-combinators >= 1
+- containers >= 0.6
+- text >= 2
 
 ghc-options:
 - -Wall
@@ -51,6 +55,8 @@ tests:
   a-sick-compiler-test:
     main:                Spec.hs
     source-dirs:         test
+    other-modules:
+    - PE16Sim
     ghc-options:
     - -threaded
     - -rtsopts
