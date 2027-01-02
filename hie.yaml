@@ -1,0 +1,20 @@
+cradle:
+  multi:
+    - path: "./a-sick-compiler/app"
+      config:
+        cradle:
+          stack:
+            component: "a-sick-compiler:exe:a-sick-compiler-exe"
+            stackYaml: "./a-sick-compiler/stack.yaml"
+    - path: "./a-sick-compiler/test"
+      config:
+        cradle:
+          stack:
+            component: "a-sick-compiler:test:a-sick-compiler-test"
+            stackYaml: "./a-sick-compiler/stack.yaml"
+    - path: "./a-sick-compiler"
+      config:
+        cradle:
+          stack:
+            component: "a-sick-compiler:lib"
+            stackYaml: "./a-sick-compiler/stack.yaml"
